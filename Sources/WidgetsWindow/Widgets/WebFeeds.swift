@@ -439,7 +439,10 @@ final class QuakeFeed: Feed {
     @Published private(set) var quakes: [Quake] = []
     override var every: Double { 300 }
     override func load() async throws {
-        quakes = try await Web.json("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson")["features"].list.compactMap { f in
+        quakes = Self.read(try await Web.json("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson"))
+    }
+    nonisolated static func read(_ j: JSON) -> [Quake] {
+        j["features"].list.compactMap { f in
             let p = f["properties"], c = f["geometry"]["coordinates"]
             guard let id = f["id"].string, let m = p["mag"].number, let t = p["time"].number, let lon = c[0].number, let lat = c[1].number else { return nil }
             return Quake(id: id, size: m, place: p["place"].string ?? "", date: Date(timeIntervalSince1970: t / 1000), lat: lat, lon: lon, link: p["url"].string ?? "")

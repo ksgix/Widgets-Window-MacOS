@@ -119,7 +119,7 @@ struct WidgetSpec: Identifiable {
 
 @MainActor
 enum Catalog {
-    static let all: [WidgetSpec] = classic + timeWidgets + macWidgets + webWidgets + musicWidgets + healthWidgets + accountWidgets + deskWidgets + mediaWidgets + socialWidgets + tradeWidgets + workWidgets + travelWidgets
+    static let all: [WidgetSpec] = classic + timeWidgets + macWidgets + webWidgets + disasterWidgets + musicWidgets + healthWidgets + accountWidgets + deskWidgets + mediaWidgets + socialWidgets + tradeWidgets + workWidgets + travelWidgets
     private static let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
 
     static func spec(_ kind: String) -> WidgetSpec? {

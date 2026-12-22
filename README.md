@@ -2,7 +2,7 @@
 
 # Widgets Window
 
-Your widgets, one shortcut away. Press **⌥W** and your screen goes out of focus while the widgets come into focus on top of it. There are 98 of them, from weather, music and tasks to your portfolio, your next train and last night's scores. Put them where you like, or draw your own in the studio. Press it again and they're gone. Nothing sits on your wallpaper, and nothing is drawn while the widgets are away.
+Your widgets, one shortcut away. Press **⌥W** and your screen goes out of focus while the widgets come into focus on top of it. There are 99 of them, from weather, music and tasks to your portfolio, your next train and last night's scores. Put them where you like, or draw your own in the studio. Press it again and they're gone. Nothing sits on your wallpaper, and nothing is drawn while the widgets are away.
 
 A native macOS app in Swift and SwiftUI.
 
@@ -41,7 +41,7 @@ Settings → Layout does the same in a small copy of your screen. Settings → G
 | Group | Widgets |
 |---|---|
 | Time | Clock, world clocks, sweeping clock, flip clock, word clock, focus timer, countdown, the year in dots, month |
-| Sky and weather | Weather with a moving sky, next 24 hours, air quality, sun path, moon, space station, earthquakes, rocket launches |
+| Sky and weather | Weather with a moving sky, next 24 hours, air quality, sun path, moon, space station, earthquakes, disasters (fires, storms, floods, volcanoes, tsunamis, tornadoes), rocket launches |
 | Music | Music with a [moving cover](#moving-covers), a record player, now playing |
 | Health | Your day (sleep, heart rate, workouts, steps), training week, sleep, weight, water, breathe |
 | Tasks | Tasks, calendar and reminders, habits, agenda, new mail, notes, flashcards |
@@ -81,6 +81,8 @@ Some widgets can read from several apps. Choose one in the widget's options.
 | A thought | ZenQuotes, or your own highlights from Readwise |
 
 Tasks from TickTick, Apple Reminders and Todoist can be changed in the widget: point at one, click the pencil, then type and pick a flag for how urgent it is. Return saves, Esc leaves it as it was.
+
+**Disasters** is for seeing what happens in the world, not for your safety: the data can be late or incomplete, so follow your local authorities. Fires, storms and floods come from GDACS (the UN and the EU), volcanoes from NASA, earthquakes from the US Geological Survey. Tsunami alerts cover the Pacific, the Caribbean and North America, and tornado warnings only the US.
 
 Accounts are set up in Settings → Accounts. Each one says where to get what it asks for. A few things to know:
 

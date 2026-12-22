@@ -5,6 +5,44 @@ import SwiftUI
 
 @MainActor
 enum ReaderChecks {
+    /// Fires, storms and the rest, in the form each source has.
+    private static func disasters(_ ok: (String, Bool) -> Void) {
+        func json(_ s: String) -> JSON { JSON(try? JSONSerialization.jsonObject(with: Data(s.utf8))) }
+        let now = Date()
+        func item(_ kind: String, _ id: Int, _ lat: Double, _ lon: Double, _ level: String, _ size: String, _ more: String = "", now: Bool = true) -> String {
+            "<item><title>t</title><link>http://www.gdacs.org/report.aspx?eventid=\(id)</link><gdacs:iscurrent>\(now)</gdacs:iscurrent><gdacs:datemodified>Tue, 22 Dec 2026 20:50:01 GMT</gdacs:datemodified><geo:Point><geo:lat>\(lat)</geo:lat><geo:long>\(lon)</geo:long></geo:Point><gdacs:eventtype>\(kind)</gdacs:eventtype><gdacs:alertlevel>\(level)</gdacs:alertlevel><gdacs:eventid>\(id)</gdacs:eventid><gdacs:severity unit=\"x\" value=\"\(size)\">Tropical Storm (maximum wind speed of 130 km/h)</gdacs:severity>\(more)</item>"
+        }
+        let items: [String] = [
+            item("TC", 1, -11.6, -148, "Green", "129.6", "<gdacs:eventname>ZITA-26</gdacs:eventname>"),
+            item("FL", 2, -4.4, 15.2, "Orange", "0", "<gdacs:population unit=\"Population Affected\" value=\"21\">21 deaths</gdacs:population><gdacs:country>Congo</gdacs:country>"),
+            item("WF", 3, 9.5, 32.6, "Green", "7744", "<gdacs:country>South Sudan</gdacs:country>"),
+            item("WF", 4, 9.9, 32.9, "Green", "119738"),
+            item("WF", 5, 1, 1, "Red", "9000", now: false),
+            item("DR", 6, 1, 1, "Orange", "1"),
+            item("EQ", 7, 1, 1, "Red", "7"),
+        ]
+        let rss = "<rss xmlns:gdacs=\"http://www.gdacs.org\" xmlns:geo=\"http://www.w3.org/2003/01/geo/wgs84_pos#\"><channel>" + items.joined() + "</channel></rss>"
+        let gd = DisasterFeed.gdacs(Data(rss.utf8)), zita = gd.first { $0.kind == .storms }, flood = gd.first { $0.kind == .floods }, burning = gd.filter { $0.kind == .fires }
+        ok("gdacs storm", zita?.title == "Tropical storm Zita" && zita?.detail == "130 km/h winds" && zita?.level == 1 && zita?.lon == -148 && zita?.link.hasPrefix("https://www.gdacs.org/") == true && zita?.date == Dates.read("2026-12-22T20:50:01Z"))
+        ok("gdacs flood", flood?.title == "Flood, Congo" && flood?.detail == "21 deaths" && flood?.level == 2)
+        ok("fires side by side are one, the larger", gd.count == 3 && burning.map(\.id) == ["WF4"] && burning[0].detail.hasPrefix("1") && burning[0].detail.hasSuffix("km² burned"))
+        let many = (0..<60).map { DisasterFeed.Event(id: "\($0)", kind: .fires, title: "", detail: "", date: now, lat: Double($0 / 12) * 10, lon: Double($0 % 12) * 10, level: $0 == 59 ? 3 : 1, force: Double($0) / 100) }
+        ok("the worst fifteen fires", DisasterFeed.spread(many).count == 15 && DisasterFeed.spread(many).first?.id == "59")
+        let vo = DisasterFeed.volcanoes(json(#"{"events":[{"id":"EONET_1","title":"Yasur Volcano, Vanuatu","sources":[{"id":"SIVolcano","url":"https://volcano.si.edu/volcano.cfm?vn=257100"}],"geometry":[{"date":"2026-11-30T00:00:00Z","type":"Point","coordinates":[169.447,-19.532]}]},{"id":"x","geometry":[]}]}"#))
+        ok("volcanoes", vo.count == 1 && vo[0].lat == -19.532 && vo[0].lon == 169.447 && vo[0].link.contains("257100"))
+        let tw = DisasterFeed.tornadoes(json(#"{"features":[{"geometry":{"type":"Polygon","coordinates":[[[-98,35],[-97,35],[-97,36],[-98,36]]]},"properties":{"id":"a","areaDesc":"Cleveland, OK; McClain, OK","sent":"2026-12-22T15:00:00-06:00"}},{"geometry":null,"properties":{"id":"b"}}]}"#))
+        ok("tornadoes", tw.count == 1 && tw[0].lat == 35.5 && tw[0].lon == -97.5 && tw[0].title == "Tornado warning, Cleveland, OK" && tw[0].level == 3)
+        let eq = DisasterFeed.quakes(json(#"{"features":[{"id":"q","properties":{"mag":7.1,"place":"Kuril Islands","time":1766062485000,"url":"u"},"geometry":{"coordinates":[147.6,44.0,10]}},{"id":"r","properties":{"mag":4.6,"time":1766062485000},"geometry":{"coordinates":[1,1,1]}}]}"#))
+        ok("strong earthquakes", eq.count == 1 && eq[0].level == 3 && eq[0].detail == "magnitude 7.1")
+        func bulletin(_ sort: String) -> String { "<feed><id>f</id><title>TSUNAMI MESSAGE NUMBER 1</title><updated>2026-12-22T10:00:00Z</updated><entry><title>NEAR GUGUAN</title><geo:lat>17.34</geo:lat>\n<geo:long>146.1</geo:long><strong>Category:</strong> \(sort)<br/><strong>Affected Region: </strong>NEAR GUGUAN<br/></entry></feed>" }
+        let noon = Dates.read("2026-12-22T12:00:00Z")!, alert = DisasterFeed.tsunami(bulletin("Warning"), now: noon)
+        ok("a tsunami warning", alert?.level == 3 && alert?.title == "Tsunami warning, Near Guguan" && alert?.lat == 17.34 && alert?.lon == 146.1)
+        ok("no tsunami, no alert", DisasterFeed.tsunami(bulletin("Information"), now: noon) == nil && DisasterFeed.tsunami(bulletin("Warning"), now: noon.addingTimeInterval(2 * 86400)) == nil && DisasterFeed.tsunami("", now: noon) == nil)
+        let both = DisasterFeed.together([.gdacs: gd, .volcanoes: vo, .tornadoes: tw])
+        ok("the most serious first", both.first?.kind == .tornadoes && both.count == 5 && both.last?.kind == .fires)
+        for k in DisasterFeed.Kind.allCases { ok("\(k) has a symbol", NSImage(systemSymbolName: k.symbol, accessibilityDescription: nil) != nil) }
+    }
+
     static func run(_ ok: (String, Bool) -> Void) {
         func json(_ s: String) -> JSON { JSON(try? JSONSerialization.jsonObject(with: Data(s.utf8))) }
         let c = Calendar.current, now = Date(), today = c.startOfDay(for: now), name = Dates.day(today), iso = ISO8601DateFormatter()
@@ -26,6 +64,8 @@ enum ReaderChecks {
         }
         ok("notion address", TaskFeed.notionID("https://www.notion.so/me/Tasks-0123456789abcdef0123456789abcdef?v=1") == "0123456789abcdef0123456789abcdef" && TaskFeed.notionID("https://x.y") == nil)
         ok("a title can't become code", TaskFeed.quoted("a\"; evil(); \"").contains(#"\""#))
+
+        disasters(ok)
 
         // This Mac's apps
         let ma = MailFeed.read("3\n11\ttrue\t120\tAna\tm1\tHello\tthere\n12\tfalse\t60\tTeo\tm2\tHi\n", now: now)
