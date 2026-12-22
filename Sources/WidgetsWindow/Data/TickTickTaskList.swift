@@ -22,6 +22,13 @@ struct TickTickTask: Identifiable, Equatable {
         self.due = due; self.allDay = allDay; self.priority = priority; self.order = order
     }
 
+    /// The same task with another text or importance. Nil when that changes nothing, or leaves no text.
+    func changed(title: String, priority: Int) -> TickTickTask? {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, title != self.title || priority != self.priority else { return nil }
+        return TickTickTask(id: id, projectId: projectId, title: title, due: due, allDay: allDay, priority: priority, order: order, link: link)
+    }
+
     var overdue: Bool { due.map { $0 < Calendar.current.startOfDay(for: Date()) } ?? false }
 }
 
@@ -67,6 +74,17 @@ enum TickTickTaskList {
         let inbox = tasks.first { $0.projectId.hasPrefix("inbox") }?.projectId ?? "inbox"
         var body: [String: Any] = ["title": title, "projectId": inbox]
         if [1, 3, 5].contains(priority) { body["priority"] = priority }
+        return body
+    }
+
+    /// The body for changing a task: everything TickTick has on it, with only the new text or importance put in.
+    /// Its docs don't say what happens to what's left out, so its date, notes and reminders go back as they came.
+    static func changedBody(_ full: [String: Any], from old: TickTickTask, to new: TickTickTask) -> [String: Any] {
+        var body = full
+        body["id"] = old.id
+        if body["projectId"] == nil { body["projectId"] = old.projectId }
+        if new.title != old.title { body["title"] = new.title }
+        if new.priority != old.priority { body["priority"] = new.priority }
         return body
     }
 

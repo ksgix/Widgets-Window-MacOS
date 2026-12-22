@@ -12,6 +12,7 @@ protocol TaskStore: ObservableObject {
     var deleted: TickTickTask? { get }
     func complete(_ task: TickTickTask)
     func add(_ title: String, priority: Int, onFail: @escaping (String) -> Void)
+    func change(_ task: TickTickTask, title: String, priority: Int)
     func delete(_ task: TickTickTask)
     func undoDelete()
 }
@@ -31,6 +32,10 @@ final class TickTickTasks: ObservableObject, TaskStore {
     private var deleteWork: DispatchWorkItem?
     /// Deleted tasks, kept hidden until TickTick confirms or refuses.
     private var deleting: Set<String> = []
+    /// Tasks changed here, shown as they'll be until TickTick confirms or refuses.
+    private var changing: [String: TickTickTask] = [:]
+    /// The last change sent for each task: the next one waits for it.
+    private var sending: [String: Task<Void, Never>] = [:]
     private let base = "https://api.ticktick.com/open/v1"
 
     func tick(maxAge: Double = 5 * 60) {
@@ -55,7 +60,8 @@ final class TickTickTasks: ObservableObject, TaskStore {
                 let list = try await Task.detached(priority: .userInitiated) { TickTickTaskList.parse(try JSONSerialization.jsonObject(with: data), now: Date()) }.value
                 failures = 0
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                    items = list.filter { !completing.contains($0.id) && !deleting.contains($0.id) }
+                    let shown = list.filter { !completing.contains($0.id) && !deleting.contains($0.id) }
+                    items = changing.isEmpty ? shown : TickTickTaskList.sorted(shown.map { changing[$0.id] ?? $0 }, now: Date())
                 }
                 loaded = true
             } catch {
@@ -124,6 +130,56 @@ final class TickTickTasks: ObservableObject, TaskStore {
                 onFail(clean)
                 flash(status == 0 ? "TickTick offline: not added" : "TickTick refused (\(status)): not added")
             }
+        }
+    }
+
+    /// Gives a task another text or importance (0 takes it away). The row changes at once, and changes back if TickTick refuses.
+    func change(_ task: TickTickTask, title: String, priority: Int) {
+        guard !task.id.hasPrefix("new-"), let new = task.changed(title: title, priority: priority) else { return }
+        guard !Demo.isOn else { replace(new); return }
+        guard let token = Keychain.get(.ticktick) else { return }
+        changing[task.id] = new
+        replace(new)
+        let before = sending[task.id]
+        sending[task.id] = Task {
+            await before?.value
+            let status = await send(from: task, to: new, token)
+            // Changed again meanwhile: that one decides what's shown.
+            guard changing[task.id] == new else { return }
+            changing[task.id] = nil
+            sending[task.id] = nil
+            if (200..<300).contains(status) {
+                lastFetch = Date().addingTimeInterval(-5 * 60 + 20)   // re-read soon
+            } else {
+                replace(task)
+                flash(status == 0 ? "TickTick offline: not changed" : "TickTick refused (\(status)): not changed")
+            }
+        }
+    }
+
+    /// Reads the whole task first, so nothing else on it gets lost. Gives the HTTP status, 0 when offline.
+    private func send(from old: TickTickTask, to new: TickTickTask, _ token: String) async -> Int {
+        var get = URLRequest(url: URL(string: base + "/project/\(old.projectId)/task/\(old.id)")!)
+        get.timeoutInterval = 15
+        get.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        guard let (data, response) = try? await URLSession.shared.data(for: get) else { return 0 }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { return status }
+        guard let full = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], full["id"] as? String == old.id else { return 404 }
+        var req = URLRequest(url: URL(string: base + "/task/\(old.id)")!)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 15
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: TickTickTaskList.changedBody(full, from: old, to: new))
+        return ((try? await URLSession.shared.data(for: req))?.1 as? HTTPURLResponse)?.statusCode ?? 0
+    }
+
+    /// Puts another version of a task in its place, if it's still in the list.
+    private func replace(_ task: TickTickTask) {
+        guard items.contains(where: { $0.id == task.id }) else { return }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+            items = TickTickTaskList.sorted(items.map { $0.id == task.id ? task : $0 }, now: Date())
         }
     }
 

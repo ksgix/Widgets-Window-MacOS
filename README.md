@@ -80,6 +80,8 @@ Some widgets can read from several apps. Choose one in the widget's options.
 | Builds | GitHub Actions, GitLab |
 | A thought | ZenQuotes, or your own highlights from Readwise |
 
+Tasks from TickTick, Apple Reminders and Todoist can be changed in the widget: point at one, click the pencil, then type and pick a flag for how urgent it is. Return saves, Esc leaves it as it was.
+
 Accounts are set up in Settings → Accounts. Each one says where to get what it asks for. A few things to know:
 
 - **Garmin** gives no data to personal apps. Intervals.icu does, for free, once you connect your Garmin account there.
