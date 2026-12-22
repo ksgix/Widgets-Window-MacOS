@@ -47,6 +47,8 @@ enum ReaderChecks {
         let crowd = (0..<20).map { i in DisasterFeed.Event(id: "v\(i)", kind: .volcanoes, title: "", detail: "", date: now, lat: 0, lon: Double(i)) }
         ok("volcanoes aren't piled up", DisasterFeed.together([.volcanoes: crowd]).count < 6)
         ok("the most serious first", both.first?.kind == .tornadoes && both.count == 5 && both.last?.kind == .fires)
+        let trip = DisasterFeed.tour(DisasterFeed.together([.gdacs: many + gd, .volcanoes: vo, .tornadoes: tw])).map(\.kind)
+        ok("the ring visits the serious ones, then every kind", trip.count == 8 && trip.first == .tornadoes && Set(trip) == [.tornadoes, .floods, .fires, .storms, .volcanoes])
         for k in DisasterFeed.Kind.allCases { ok("\(k) has a symbol", NSImage(systemSymbolName: k.symbol, accessibilityDescription: nil) != nil) }
     }
 

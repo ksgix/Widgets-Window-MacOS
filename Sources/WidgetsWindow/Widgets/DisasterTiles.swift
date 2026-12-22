@@ -61,7 +61,7 @@ final class DisasterFeed: Feed {
         /// How strong it is for its kind, 0 to 1.
         var force = 0.4
         var link = ""
-        var rank: Double { Double(level) * 10 + kind.weight + force * 2 }
+        var rank: Double { Double(level) * 10 + kind.weight + force * 0.45 }
     }
 
     enum Part: CaseIterable { case gdacs, volcanoes, tsunamis, tornadoes, quakes }
@@ -173,6 +173,15 @@ final class DisasterFeed: Feed {
         return kept
     }
 
+    /// What the ring visits: everything serious, then the worst of each kind, the second of each, and so on.
+    nonisolated static func tour(_ events: [Event], most: Int = 8) -> [Event] {
+        var turn: [Kind: Int] = [:], calm: [(turn: Int, event: Event)] = []
+        for e in events where e.level == 1 { calm.append((turn[e.kind, default: 0], e)); turn[e.kind, default: 0] += 1 }
+        // Within a turn they keep their order.
+        let rounds = (0..<max(1, most)).flatMap { n in calm.filter { $0.turn == n }.map(\.event) }
+        return Array((events.filter { $0.level > 1 } + rounds).prefix(most))
+    }
+
     nonisolated static func volcanoes(_ j: JSON) -> [Event] {
         j["events"].list.compactMap { e in
             guard let id = e["id"].string, let at = e["geometry"].list.last, let lon = at["coordinates"][0].number, let lat = at["coordinates"][1].number else { return nil }
@@ -265,7 +274,7 @@ private struct DisasterTile: View {
 
     var body: some View {
         Fed(feed: feed) { f in
-            let events = f.events.filter { kinds.contains($0.kind) }, tour = Array(events.prefix(8))
+            let events = f.events.filter { kinds.contains($0.kind) }, tour = DisasterFeed.tour(events)
             let shown = chosen.flatMap { c in events.first { $0.id == c.id } } ?? (tour.isEmpty ? nil : tour[at % tour.count])
             ZStack(alignment: .bottomLeading) {
                 map(events, shown).padding(.horizontal, -8 * u)
