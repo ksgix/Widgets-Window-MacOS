@@ -104,7 +104,7 @@ final class DisasterFeed: Feed {
     private nonisolated static func fetch(_ p: Part) async throws -> [Event] {
         switch p {
         case .gdacs: return gdacs(try await Web.data("https://www.gdacs.org/xml/rss.xml"))
-        case .volcanoes: return volcanoes(try await Web.json("https://eonet.gsfc.nasa.gov/api/v3/events", ["category": "volcanoes", "status": "open"]))
+        case .volcanoes: return volcanoes(try await Web.json("https://eonet.gsfc.nasa.gov/api/v3/events", ["category": "volcanoes", "status": "open", "days": "30"]))
         case .tornadoes: return tornadoes(try await Web.json("https://api.weather.gov/alerts/active", ["event": "Tornado Warning"]))
         case .quakes: return quakes(try await Web.json("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson"))
         case .tsunamis:
@@ -118,7 +118,7 @@ final class DisasterFeed: Feed {
     nonisolated static func together(_ parts: [Part: [Event]]) -> [Event] {
         let serious = parts[.gdacs] ?? []
         // GDACS has the volcanoes people should worry about. NASA has all the others.
-        let quiet = (parts[.volcanoes] ?? []).filter { v in !serious.contains { $0.kind == .volcanoes && near($0, v, 1) } }
+        let quiet = spread((parts[.volcanoes] ?? []).filter { v in !serious.contains { $0.kind == .volcanoes && near($0, v, 1) } }, most: 10, apart: 4)
         let all = serious + quiet + (parts[.tsunamis] ?? []) + (parts[.tornadoes] ?? []) + (parts[.quakes] ?? [])
         return all.sorted { $0.rank != $1.rank ? $0.rank > $1.rank : $0.id < $1.id }
     }
@@ -164,9 +164,9 @@ final class DisasterFeed: Feed {
     }
 
     /// Hundreds of fires burn on any day, most of them small and side by side. The worst fifteen, not on top of each other.
-    nonisolated static func spread(_ fires: [Event], most: Int = 15) -> [Event] {
+    nonisolated static func spread(_ all: [Event], most: Int = 15, apart: Double = 5) -> [Event] {
         var kept: [Event] = []
-        for f in fires.sorted(by: { $0.rank != $1.rank ? $0.rank > $1.rank : $0.id < $1.id }) where !kept.contains(where: { near($0, f, 5) }) {
+        for f in all.sorted(by: { $0.rank != $1.rank ? $0.rank > $1.rank : $0.id < $1.id }) where !kept.contains(where: { near($0, f, apart) }) {
             kept.append(f)
             if kept.count == most { break }
         }
@@ -235,7 +235,17 @@ final class DisasterFeed: Feed {
     }
 }
 
-private func danger(_ level: Int) -> Color { level >= 3 ? Palette.red : level == 2 ? Palette.orange : Palette.yellow }
+/// Red and orange are for the serious ones. The others have a colour for their kind.
+private func danger(_ e: DisasterFeed.Event) -> Color {
+    if e.level > 1 { return e.level > 2 ? Palette.red : Palette.orange }
+    switch e.kind {
+    case .fires, .tornadoes: return Palette.yellow
+    case .storms, .tsunamis: return Palette.teal
+    case .floods: return Palette.blue
+    case .volcanoes: return Palette.pink
+    case .quakes: return Palette.green
+    }
+}
 
 // MARK: - The map
 
@@ -300,7 +310,7 @@ private struct DisasterTile: View {
         let d = Marker.size(e) * 2.1 * u
         let glide: Animation? = calm ? nil : .spring(response: chosen == nil ? 0.9 : 0.35, dampingFraction: 0.78)
         return Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.6 * u).frame(width: d, height: d)
-            .shadow(color: danger(e.level), radius: 6 * u)
+            .shadow(color: danger(e), radius: 6 * u)
             .position(WorldMap.point(lat: e.lat, lon: e.lon, in: size))
             .animation(glide, value: e.id)
             .allowsHitTesting(false).accessibilityHidden(true)
@@ -359,7 +369,7 @@ private struct Words: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 9 * u) {
-            Image(systemName: event.kind.symbol).font(.system(size: 21 * u, weight: .semibold)).foregroundStyle(danger(event.level)).frame(width: 28 * u)
+            Image(systemName: event.kind.symbol).font(.system(size: 21 * u, weight: .semibold)).foregroundStyle(danger(event)).frame(width: 28 * u)
             VStack(alignment: .leading, spacing: 1 * u) {
                 Text(event.title).font(.system(size: 15 * u, weight: .semibold)).lineLimit(1)
                 Text([event.detail, when].filter { !$0.isEmpty }.joined(separator: ", ")).font(.system(size: 12 * u)).monospacedDigit().foregroundStyle(.quiet).lineLimit(1)
@@ -374,7 +384,7 @@ private struct Words: View {
     }
 }
 
-/// One event: bigger and redder the worse it is, and moving the way it does.
+/// One event: bigger the worse it is, then orange and red, and moving the way it does.
 private struct Marker: View {
     let event: DisasterFeed.Event
     /// Small fires keep still.
@@ -386,7 +396,7 @@ private struct Marker: View {
     static func size(_ e: DisasterFeed.Event) -> CGFloat { 9 + 7 * CGFloat(e.force) + 3 * CGFloat(e.level - 1) }
 
     var body: some View {
-        let d = Self.size(event) * u, c = danger(event.level)
+        let d = Self.size(event) * u, c = danger(event)
         ZStack {
             Circle().fill(RadialGradient(colors: [c.opacity(0.4), c.opacity(0)], center: .center, startRadius: 0, endRadius: d * 1.2)).frame(width: d * 2.4, height: d * 2.4)
             if event.level > 1 || event.kind == .quakes {
@@ -402,7 +412,8 @@ private struct Marker: View {
     }
 
     private func icon(_ d: CGFloat, _ c: Color) -> some View {
-        Image(systemName: event.kind.symbol).font(.system(size: d, weight: .bold)).foregroundStyle(c).shadow(color: .black.opacity(0.7), radius: 1.5 * u)
+        // The mountains are twice as wide as the others.
+        Image(systemName: event.kind.symbol).font(.system(size: event.kind == .volcanoes ? d * 0.72 : d, weight: .bold)).foregroundStyle(c).shadow(color: .black.opacity(0.7), radius: 1.5 * u)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

@@ -6,7 +6,7 @@ The Earthquakes widget shows one kind. This one shows what's happening in the wo
 
 ## Goals
 
-- One symbol for each kind; bigger and redder the more serious it is.
+- One symbol and one calm colour for each kind. The more serious ones are bigger, and orange or red.
 - It moves like the other widgets: markers appear from west to east, storms spin, fires flicker, and a ring glides from one of the worst to the next while the words change. It waits while the pointer is over the widget.
 - Point at an event to read about it, click it for its page. Point at a kind in the key to see only those.
 - Each kind can be turned off in the options.
@@ -28,6 +28,7 @@ The Earthquakes widget shows one kind. This one shows what's happening in the wo
 | Earthquakes from magnitude 5 | USGS | The world |
 
 About 200 fires burn on any day. The worst fifteen are shown, at least five degrees apart.
+EONET keeps old eruptions open for years, so only volcanoes reported in the past 30 days count: at most ten, four degrees apart.
 EONET's own fires were left out: they were all in the US, and most were planned burns.
 
 ## Approaches

@@ -44,6 +44,8 @@ enum ReaderChecks {
         ok("a tsunami warning", alert?.level == 3 && alert?.title == "Tsunami warning, Near Guguan" && alert?.lat == 17.34 && alert?.lon == 146.1)
         ok("no tsunami, no alert", DisasterFeed.tsunami(bulletin("Information"), now: noon) == nil && DisasterFeed.tsunami(bulletin("Warning"), now: noon.addingTimeInterval(2 * 86400)) == nil && DisasterFeed.tsunami("", now: noon) == nil)
         let both = DisasterFeed.together([.gdacs: gd, .volcanoes: vo, .tornadoes: tw])
+        let crowd = (0..<20).map { i in DisasterFeed.Event(id: "v\(i)", kind: .volcanoes, title: "", detail: "", date: now, lat: 0, lon: Double(i)) }
+        ok("volcanoes aren't piled up", DisasterFeed.together([.volcanoes: crowd]).count < 6)
         ok("the most serious first", both.first?.kind == .tornadoes && both.count == 5 && both.last?.kind == .fires)
         for k in DisasterFeed.Kind.allCases { ok("\(k) has a symbol", NSImage(systemSymbolName: k.symbol, accessibilityDescription: nil) != nil) }
     }
