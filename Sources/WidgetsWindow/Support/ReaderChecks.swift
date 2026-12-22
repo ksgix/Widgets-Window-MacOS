@@ -23,10 +23,15 @@ enum ReaderChecks {
         ]
         let rss = "<rss xmlns:gdacs=\"http://www.gdacs.org\" xmlns:geo=\"http://www.w3.org/2003/01/geo/wgs84_pos#\"><channel>" + items.joined() + "</channel></rss>"
         let gd = DisasterFeed.gdacs(Data(rss.utf8)), zita = gd.first { $0.kind == .storms }, flood = gd.first { $0.kind == .floods }, burning = gd.filter { $0.kind == .fires }
-        ok("gdacs storm", zita?.title == "Tropical storm Zita" && zita?.detail == "130 km/h winds" && zita?.level == 1 && zita?.lon == -148 && zita?.link.hasPrefix("https://www.gdacs.org/") == true && zita?.date == Dates.read("2026-12-22T20:50:01Z"))
+        ok("gdacs storm", zita?.title == "Tropical storm Zita" && zita?.detail == "130 km/h winds" && zita?.level == 1)
+        ok("gdacs place, page and time", zita?.lon == -148.0 && zita?.link.hasPrefix("https://www.gdacs.org/") == true && zita?.date == Dates.read("2026-12-22T20:50:01Z"))
         ok("gdacs flood", flood?.title == "Flood, Congo" && flood?.detail == "21 deaths" && flood?.level == 2)
         ok("fires side by side are one, the larger", gd.count == 3 && burning.map(\.id) == ["WF4"] && burning[0].detail.hasPrefix("1") && burning[0].detail.hasSuffix("km² burned"))
-        let many = (0..<60).map { DisasterFeed.Event(id: "\($0)", kind: .fires, title: "", detail: "", date: now, lat: Double($0 / 12) * 10, lon: Double($0 % 12) * 10, level: $0 == 59 ? 3 : 1, force: Double($0) / 100) }
+        var many: [DisasterFeed.Event] = []
+        for i in 0..<60 {
+            let lat = Double(i / 12) * 10, lon = Double(i % 12) * 10
+            many.append(DisasterFeed.Event(id: "\(i)", kind: .fires, title: "", detail: "", date: now, lat: lat, lon: lon, level: i == 59 ? 3 : 1, force: Double(i) / 100))
+        }
         ok("the worst fifteen fires", DisasterFeed.spread(many).count == 15 && DisasterFeed.spread(many).first?.id == "59")
         let vo = DisasterFeed.volcanoes(json(#"{"events":[{"id":"EONET_1","title":"Yasur Volcano, Vanuatu","sources":[{"id":"SIVolcano","url":"https://volcano.si.edu/volcano.cfm?vn=257100"}],"geometry":[{"date":"2026-11-30T00:00:00Z","type":"Point","coordinates":[169.447,-19.532]}]},{"id":"x","geometry":[]}]}"#))
         ok("volcanoes", vo.count == 1 && vo[0].lat == -19.532 && vo[0].lon == 169.447 && vo[0].link.contains("257100"))
