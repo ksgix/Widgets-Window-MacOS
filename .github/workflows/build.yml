@@ -30,7 +30,7 @@ jobs:
       - name: Build every target
         run: swift build
       - name: Check widgets, studio and readers
-        run: .build/debug/WidgetsWindow --sandbox --demo --check
+        run: .build/debug/WidgetsWindow --sandbox --demo --check --plain-icons
         timeout-minutes: 10
 
   app:

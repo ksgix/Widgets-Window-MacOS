@@ -183,9 +183,13 @@ enum Apps {
         Links.open(url)
     }
 
+    /// `--plain-icons`: one symbol for every app. macOS can't draw app icons on GitHub's build machines: it waits forever.
+    static let plain: NSImage? = CommandLine.arguments.contains("--plain-icons") ? NSImage(systemSymbolName: "app.fill", accessibilityDescription: nil) : nil
+
     @MainActor private static var icons: [String: NSImage] = [:]
 
     @MainActor static func icon(_ bundleID: String) -> NSImage? {
+        if let plain { return plain }
         if let cached = icons[bundleID] { return cached }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
         let image = NSWorkspace.shared.icon(forFile: url.path)
