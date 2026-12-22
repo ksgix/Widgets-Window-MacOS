@@ -31,6 +31,8 @@ enum TaskApp: String, CaseIterable {
     var adds: Bool { ![.clickup, .github, .gitlab, .jira].contains(self) }
     /// An issue is closed on its own page, not with a stray click.
     var completes: Bool { ![.github, .gitlab, .jira].contains(self) }
+    /// Its text and importance can be changed here.
+    var edits: Bool { [.ticktick, .todoist, .reminders].contains(self) }
     var deletes: Bool { [.ticktick, .todoist, .reminders].contains(self) }
 
     @MainActor func open() {
@@ -74,6 +76,10 @@ final class TaskFeed: Feed, TaskStore {
     /// Changed here, and hidden until the app has heard of it.
     private var gone: Set<String> = []
     private var removal: Task<Void, Never>?
+    /// Changed here, and shown as they'll be until the app's own list says the same.
+    private var changing: [String: TickTickTask] = [:]
+    /// The last change sent for each task: the next one waits for it.
+    private var sending: [String: Task<Void, Never>] = [:]
     /// Where a new task goes: a Linear team, an Asana workspace.
     private var home: String?
     private var me: String?
@@ -86,7 +92,7 @@ final class TaskFeed: Feed, TaskStore {
         let list = try await fetch()
         let end = Calendar.current.startOfDay(for: Date()).addingTimeInterval(26 * 3600)
         let today = Calendar.current.startOfDay(for: end)
-        let shown = TickTickTaskList.sorted(list.filter { t in !app.byDay || t.due.map { $0 < today } ?? true }, now: Date()).filter { !gone.contains($0.id) }
+        let shown = TickTickTaskList.sorted(list.filter { t in !app.byDay || t.due.map { $0 < today } ?? true }.map { changing[$0.id] ?? $0 }, now: Date()).filter { !gone.contains($0.id) }
         if shown != items { withAnimation(Self.spring) { items = shown } }
     }
 
@@ -301,6 +307,49 @@ final class TaskFeed: Feed, TaskStore {
         }
     }
 
+    /// Another text or importance (0 takes it away). The row changes at once, and changes back if the app refuses.
+    func change(_ task: TickTickTask, title: String, priority: Int) {
+        guard app.edits, !task.id.hasPrefix("new-"), let new = task.changed(title: title, priority: priority) else { return }
+        replace(new)
+        guard !sample else { return }
+        changing[task.id] = new
+        let before = sending[task.id]
+        sending[task.id] = Task {
+            await before?.value
+            do {
+                if app == .reminders { try AppleReminders.change(from: task, to: new) } else {
+                    _ = try await ask("https://api.todoist.com/api/v1/tasks/\(task.id)", method: "POST", send: Self.todoistChange(from: task, to: new))
+                }
+                Task {
+                    // Their lists can be a moment behind.
+                    try? await Task.sleep(for: .seconds(20))
+                    if changing[task.id] == new { changing[task.id] = nil; sending[task.id] = nil }
+                }
+            } catch {
+                // Changed again meanwhile: that one decides what's shown.
+                guard changing[task.id] == new else { return }
+                changing[task.id] = nil
+                sending[task.id] = nil
+                replace(task)
+                say("\(app.name) didn't take it: not changed")
+            }
+        }
+    }
+
+    /// Puts another version of a task in its place, if it's still in the list.
+    private func replace(_ task: TickTickTask) {
+        guard items.contains(where: { $0.id == task.id }) else { return }
+        withAnimation(Self.spring) { items = TickTickTaskList.sorted(items.map { $0.id == task.id ? task : $0 }, now: Date()) }
+    }
+
+    /// Only what's new. Todoist counts from 4, the most urgent, down to 1 for none.
+    nonisolated static func todoistChange(from old: TickTickTask, to new: TickTickTask) -> [String: Any] {
+        var body: [String: Any] = [:]
+        if new.title != old.title { body["content"] = new.title }
+        if new.priority != old.priority { body["priority"] = new.priority >= 5 ? 4 : new.priority >= 3 ? 3 : new.priority > 0 ? 2 : 1 }
+        return body
+    }
+
     /// The app hears of it four seconds later, unless you press Undo.
     func delete(_ task: TickTickTask) {
         guard !task.id.hasPrefix("new-") else { return }
@@ -479,11 +528,19 @@ private enum AppleReminders {
         return r
     }
     static func complete(_ id: String) throws { let r = try find(id); r.isCompleted = true; try store.save(r, commit: true) }
+    /// Reminders counts from 1, the most urgent, to 9, with 0 for none.
+    private static func level(_ priority: Int) -> Int { priority >= 5 ? 1 : priority >= 3 ? 5 : priority > 0 ? 9 : 0 }
+    static func change(from old: TickTickTask, to new: TickTickTask) throws {
+        let r = try find(old.id)
+        if new.title != old.title { r.title = new.title }
+        if new.priority != old.priority { r.priority = level(new.priority) }
+        try store.save(r, commit: true)
+    }
     static func delete(_ id: String) throws { try store.remove(try find(id), commit: true) }
     static func add(_ title: String, _ priority: Int) throws {
         let r = EKReminder(eventStore: store)
         r.title = title
-        r.priority = priority >= 5 ? 1 : priority >= 3 ? 5 : priority > 0 ? 9 : 0
+        r.priority = level(priority)
         r.calendar = store.defaultCalendarForNewReminders()
         try store.save(r, commit: true)
     }

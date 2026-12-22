@@ -7,6 +7,8 @@ struct TasksTile<Store: TaskStore>: View {
     @ObservedObject var tasks: Store
     var from = TaskApp.ticktick
     var problem: Problem?
+    /// The task whose text is being changed.
+    @State private var editing: String?
     @Environment(\.sample) private var sample
     @Environment(\.unit) private var u
 
@@ -38,7 +40,7 @@ struct TasksTile<Store: TaskStore>: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 2 * u) {
                             ForEach(tasks.items) { task in
-                                TaskRow(tasks: tasks, task: task, from: from).transition(.opacity.combined(with: .move(edge: .leading)))
+                                TaskRow(tasks: tasks, task: task, from: from, editing: $editing).transition(.opacity.combined(with: .move(edge: .leading)))
                             }
                         }
                     }
@@ -58,20 +60,33 @@ struct TasksTile<Store: TaskStore>: View {
         }
         .foregroundStyle(.white)
         .padding(22 * u)
+        // While a task is being changed, a click beside it leaves it as it was.
+        .contentShape(Rectangle())
+        .gesture(TapGesture().onEnded { editing = nil }, including: editing == nil ? .subviews : .all)
         .glass()
     }
 }
 
-/// One task: the circle completes it; on hover a trash icon deletes it (with Undo).
+/// One task: the circle completes it; on hover a pencil changes it and a trash icon deletes it (with Undo).
 private struct TaskRow<Store: TaskStore>: View {
     @ObservedObject var tasks: Store
     let task: TickTickTask
     let from: TaskApp
+    @Binding var editing: String?
     @State private var hover = false
     @Environment(\.unit) private var u
     @Environment(\.accessibilityReduceMotion) private var calm
 
     var body: some View {
+        if editing == task.id {
+            TaskEditField(task: task) { title, priority in tasks.change(task, title: title, priority: priority) } done: { if editing == task.id { editing = nil } }
+        } else { row }
+    }
+
+    /// A task added a moment ago can't be changed until the app has given it an id.
+    private var editable: Bool { from.edits && !task.id.hasPrefix("new-") }
+
+    private var row: some View {
         HStack(spacing: 11 * u) {
             if from.completes {
                 CheckCircle(color: taskColor(task.priority), help: "Complete") { tasks.complete(task) }
@@ -79,8 +94,14 @@ private struct TaskRow<Store: TaskStore>: View {
                 Image(systemName: task.projectId == "pull" ? "arrow.triangle.pull" : "smallcircle.filled.circle").font(.system(size: 15 * u)).foregroundStyle(task.projectId == "pull" ? Palette.violet : Palette.green).frame(width: 24 * u)
             }
             Text(task.title).font(.system(size: 15 * u)).lineLimit(1)
-                .contentShape(Rectangle()).onTapGesture { if let l = task.link { Apps.open(url: l) } }
+                .contentShape(Rectangle()).onTapGesture { if let l = task.link { Apps.open(url: l) } else if editable { editing = task.id } }
             Spacer(minLength: 8 * u)
+            if hover, editable {
+                Button { editing = task.id } label: {
+                    Image(systemName: "pencil").font(.system(size: 13 * u)).foregroundStyle(.quiet).frame(width: 24 * u, height: 24 * u).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help("Change").accessibilityLabel("Change")
+            }
             if hover, from.deletes {
                 Button { tasks.delete(task) } label: {
                     Image(systemName: "trash").font(.system(size: 13 * u)).foregroundStyle(.quiet).frame(width: 24 * u, height: 24 * u).contentShape(Rectangle())
@@ -139,6 +160,76 @@ private struct CheckCircle: View {
     }
 }
 
+/// High, medium and low. The chosen one is filled; a click on it takes it away.
+private struct ImportanceFlags: View {
+    @Binding var priority: Int
+    @Environment(\.unit) private var u
+
+    /// Apps can have levels in between; they count as the nearest one below.
+    private var chosen: Int { priority >= 5 ? 5 : priority >= 3 ? 3 : priority > 0 ? 1 : 0 }
+
+    var body: some View {
+        ForEach([(5, "High"), (3, "Medium"), (1, "Low")], id: \.0) { level, name in
+            Button { priority = chosen == level ? 0 : level } label: {
+                Image(systemName: chosen == level ? "flag.fill" : "flag")
+                    .font(.system(size: 13 * u))
+                    .foregroundStyle(taskColor(level))
+                    .opacity(chosen == 0 || chosen == level ? 1 : 0.45)
+                    .frame(width: 22 * u, height: 24 * u).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("\(name) importance").accessibilityLabel("\(name) importance")
+        }
+    }
+}
+
+/// A task's row while you change it: its text, and the flags. Return saves; Esc, or going elsewhere, leaves it as it was.
+private struct TaskEditField: View {
+    private enum Spot { case text, flags }
+    let save: (String, Int) -> Void
+    let done: () -> Void
+    @State private var text: String
+    @State private var priority: Int
+    @FocusState private var spot: Spot?
+    @Environment(\.unit) private var u
+
+    init(task: TickTickTask, save: @escaping (String, Int) -> Void, done: @escaping () -> Void) {
+        self.save = save
+        self.done = done
+        _text = State(initialValue: task.title)
+        _priority = State(initialValue: task.priority)
+    }
+
+    var body: some View {
+        HStack(spacing: 8 * u) {
+            Image(systemName: "circle").font(.system(size: 18 * u)).foregroundStyle(taskColor(priority)).frame(width: 24 * u)
+            TextField("Task", text: $text)
+                .textFieldStyle(.plain)
+                .font(.system(size: 15 * u))
+                .focused($spot, equals: .text)
+                .onSubmit {
+                    // Nothing typed: stay, so a task can't be blanked by accident.
+                    guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { spot = .text; return }
+                    save(text, priority)
+                    done()
+                }
+                .onExitCommand(perform: done)
+            HStack(spacing: 8 * u) { ImportanceFlags(priority: $priority) }
+                .focused($spot, equals: .flags)
+                .onExitCommand(perform: done)
+        }
+        .padding(.trailing, 8 * u)
+        .frame(height: 36 * u)
+        .background(RoundedRectangle(cornerRadius: 10 * u, style: .continuous).fill(.white.opacity(0.16)))
+        .contentShape(Rectangle())
+        .onTapGesture { spot = .text }
+        .onAppear { DispatchQueue.main.async { spot = .text } }
+        .onChange(of: priority) { spot = .text }
+        // Another text field took the keyboard.
+        .onChange(of: spot) { before, now in if before != nil, now == nil { done() } }
+    }
+}
+
 /// Adds an undated task to the Inbox, with flags for TickTick's high, medium and low
 /// importance. Return adds and keeps the field for the next one; Esc leaves it.
 private struct AddTaskField<Store: TaskStore>: View {
@@ -160,20 +251,7 @@ private struct AddTaskField<Store: TaskStore>: View {
                     if text.isEmpty, !focused { Board.shared.close() } else { text = ""; priority = 0; focused = false }
                 }
             if focused || !text.isEmpty {
-                ForEach([(5, "High"), (3, "Medium"), (1, "Low")], id: \.0) { level, name in
-                    Button {
-                        priority = priority == level ? 0 : level
-                        focused = true
-                    } label: {
-                        Image(systemName: priority == level ? "flag.fill" : "flag")
-                            .font(.system(size: 13 * u))
-                            .foregroundStyle(taskColor(level))
-                            .opacity(priority == 0 || priority == level ? 1 : 0.45)
-                            .frame(width: 22 * u, height: 24 * u).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("\(name) importance").accessibilityLabel("\(name) importance")
-                }
+                ImportanceFlags(priority: Binding(get: { priority }, set: { priority = $0; focused = true }))
             }
         }
         .padding(.horizontal, 14 * u)

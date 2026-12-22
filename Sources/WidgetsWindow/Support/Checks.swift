@@ -217,6 +217,16 @@ enum Checks {
         // Tasks
         let t = TaskFeed.todoist(json(#"{"results":[{"id":"6X7","content":"Buy milk","due":{"date":"2026-12-16"},"priority":4,"child_order":2},{"id":"6X8","content":"Call","due":{"date":"2026-12-16T15:30:00"},"priority":1},{"id":"6X9","content":"Some day","due":null,"priority":2},{"content":"no id"}],"next_cursor":null}"#))
         ok("todoist", t.count == 3 && t[0].priority == 5 && t[0].allDay && !t[1].allDay && t[1].due != nil && t[2].due == nil && t[2].priority == 1)
+        let buy = t[0], call = t[1]
+        ok("a task's text and importance change", call.changed(title: " Call Ana ", priority: 5).map { $0.title == "Call Ana" && $0.priority == 5 && $0.id == call.id && $0.due == call.due && $0.link == call.link } == true)
+        ok("nothing new, or no text, changes nothing", buy.changed(title: "Buy milk ", priority: 5) == nil && buy.changed(title: "  ", priority: 3) == nil)
+        let sent = TaskFeed.todoistChange(from: buy, to: buy.changed(title: "Buy oat milk", priority: 5)!), cleared = TaskFeed.todoistChange(from: buy, to: buy.changed(title: "Buy milk", priority: 0)!)
+        ok("todoist only hears what's new", sent.count == 1 && sent["content"] as? String == "Buy oat milk" && cleared.count == 1 && cleared["priority"] as? Int == 1)
+        let whole = TickTickTaskList.changedBody(["id": "6X8", "projectId": "p", "title": "Call", "content": "0123", "dueDate": "2026-12-16T15:30:00+0000", "repeatFlag": "RRULE:FREQ=DAILY", "priority": 0], from: call, to: call.changed(title: "Call", priority: 3)!)
+        ok("ticktick keeps the rest of the task", whole.count == 7 && whole["priority"] as? Int == 3 && whole["title"] as? String == "Call" && whole["content"] as? String == "0123" && whole["dueDate"] != nil && whole["repeatFlag"] != nil && whole["projectId"] as? String == "p")
+        let list = TaskFeed(key: "todoist", sample: true)
+        list.change(list.items.first { $0.id == "5" }!, title: "Sort the holiday photos", priority: 5)
+        ok("a changed task moves to its place", list.items.count == 5 && list.items.first { $0.due == nil }?.title == "Sort the holiday photos")
         let l = TaskFeed.linear(json(#"{"viewer":{"assignedIssues":{"nodes":[{"id":"a","identifier":"ENG-1","title":"Fix","dueDate":"2026-12-16","priority":1,"url":"https://linear.app/x","team":{"id":"t"}}]}}}"#))
         ok("linear", l.count == 1 && l[0].title == "ENG-1 Fix" && l[0].priority == 5 && l[0].projectId == "t" && l[0].allDay)
         let a = TaskFeed.asana(json(#"{"data":[{"gid":"1","name":"Write","due_on":"2026-12-17","due_at":null,"permalink_url":"https://app.asana.com/0/1"},{"gid":"2","name":""}]}"#))
