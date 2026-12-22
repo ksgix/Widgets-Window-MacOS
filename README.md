@@ -207,6 +207,7 @@ swift build && .build/debug/WidgetsWindow --open
 | `--show <what>` | With `--snapshot`: `edit`, `add`, `options:<widget>`, `settings:<page>`, `studio:home`, `studio:<template>`, or a group of the gallery such as `group:Music` |
 | `--set <widget>.<option>=<value>` | With `--snapshot`: another choice in a widget's options, such as `tasks.from=linear`. `*` is every widget: `*.textsize=130` |
 | `--check` | Debug builds: tries every widget with every choice at three sizes, the studio, the settings and the readers for each service |
+| `--plain-icons` | With `--check`: a symbol instead of each app's icon, as GitHub's build machines can't draw those |
 | `--drive [folder]` | Debug builds: uses the window and the studio with mouse and key events. It takes over the screen, so run it in a virtual machine |
 | `--idle [widget…]` | Debug builds: how much of the processor each widget takes at rest. Without names it needs `--demo` before it |
 | `--sky <name>`, `--night` | With `--demo`: another sky in the weather widget (`clear`, `partly`, `cloudy`, `fog`, `drizzle`, `rain`, `snow`, `storm`) |

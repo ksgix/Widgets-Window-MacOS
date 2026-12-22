@@ -59,7 +59,8 @@ private struct CodingTile: View {
                     DrawnIn { t in
                         HStack(spacing: 2 * u) {
                             ForEach(Array(f.languages.enumerated()), id: \.element.id) { i, l in
-                                RoundedRectangle(cornerRadius: 3 * u).fill(Palette.all[i % Palette.all.count]).frame(width: max(3 * u, (g.size.width - 12 * u) * l.seconds / sum * t))
+                                let room: CGFloat = g.size.width - 12 * u, share: CGFloat = CGFloat(l.seconds / sum) * CGFloat(t)
+                                RoundedRectangle(cornerRadius: 3 * u).fill(Palette.all[i % Palette.all.count]).frame(width: max(3 * u, room * share))
                             }
                         }
                     }

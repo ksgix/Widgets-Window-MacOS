@@ -558,7 +558,8 @@ private struct Digest: View {
                         rows(Int((h + 4 * u) / (58 * u)), from: 1, in: h)
                     }
                 } else if h > 215 * u {
-                    let n = max(1, Int((h - 10 * u - max(150 * u, min(w * 0.5, h * 0.5))) / (58 * u)))
+                    let picture: CGFloat = max(150 * u, min(w * 0.5, h * 0.5)), left: CGFloat = h - 10 * u - picture
+                    let n = max(1, Int(left / (58 * u)))
                     VStack(spacing: 10 * u) {
                         lead(w, h - 10 * u - CGFloat(n) * 58 * u)
                         rows(n, from: 1, in: CGFloat(n) * 58 * u)
