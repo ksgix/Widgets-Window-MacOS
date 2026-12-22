@@ -264,7 +264,7 @@ struct LayerView: View {
         switch l.text {
         case "": nil
         case "music.cover": world.stores.nowPlaying.artwork
-        case "app.icon": NSWorkspace.shared.frontmostApplication?.icon
+        case "app.icon": Apps.plain ?? NSWorkspace.shared.frontmostApplication?.icon
         default: Parsed.picture(l.text)
         }
     }

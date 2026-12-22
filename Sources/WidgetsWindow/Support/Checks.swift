@@ -9,6 +9,7 @@ enum Checks {
     private static func ok(_ what: String, _ yes: Bool) { count += 1; if !yes { wrong += 1; print("WRONG: \(what)") } }
 
     static func run() {
+        setvbuf(stdout, nil, _IOLBF, 0)   // so what's wrong is in the log even if a check hangs
         Battery.shared.start()
         formulas()
         studio()

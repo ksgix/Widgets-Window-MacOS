@@ -267,7 +267,7 @@ private struct BusyRow: View {
     var body: some View {
         HStack(spacing: 9 * u) {
             Group {
-                if let path = b.bundle { Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable() } else { Image(systemName: "gearshape.fill").foregroundStyle(.quiet) }
+                if let path = b.bundle { Image(nsImage: Apps.plain ?? NSWorkspace.shared.icon(forFile: path)).resizable() } else { Image(systemName: "gearshape.fill").foregroundStyle(.quiet) }
             }
             .frame(width: 24 * u, height: 24 * u)
             VStack(alignment: .leading, spacing: 4 * u) {
@@ -606,7 +606,7 @@ private struct FileRow: View {
 
     var body: some View {
         HStack(spacing: 10 * u) {
-            Image(nsImage: file.id.hasPrefix("/sample/") ? NSWorkspace.shared.icon(for: .init(filenameExtension: (file.name as NSString).pathExtension) ?? .data) : NSWorkspace.shared.icon(forFile: file.id))
+            Image(nsImage: Apps.plain ?? (file.id.hasPrefix("/sample/") ? NSWorkspace.shared.icon(for: .init(filenameExtension: (file.name as NSString).pathExtension) ?? .data) : NSWorkspace.shared.icon(forFile: file.id)))
                 .resizable().frame(width: 26 * u, height: 26 * u)
             Text(file.name).font(.system(size: 14 * u)).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 4 * u)
