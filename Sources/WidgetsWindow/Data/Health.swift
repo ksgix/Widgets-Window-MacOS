@@ -396,7 +396,10 @@ enum Health {
         for p in points("sleep_analysis") {
             if let start = date(p, "sleepStart", "inBedStart"), let end = date(p, "sleepEnd", "inBedEnd"), end > start, end >= oldest {
                 let day = Calendar.current.startOfDay(for: end)
-                let hours = p["totalSleep"].number.flatMap { $0 > 0 ? $0 : nil } ?? p["asleep"].number.flatMap { $0 > 0 ? $0 : nil } ?? ["core", "deep", "rem"].compactMap { p[$0].number }.reduce(0, +)
+                // In steps, as Xcode 26.6 gives up on it as one line.
+                let sums: [Double] = ["totalSleep", "asleep"].compactMap { p[$0].number }
+                let stages: [Double] = ["core", "deep", "rem"].compactMap { p[$0].number }
+                let hours: Double = sums.first { $0 > 0 } ?? stages.reduce(0, +)
                 guard hours > 0, (nights[day]?.asleep ?? 0) < Int(hours * 3600) else { continue }
                 nights[day] = Night(day: day, start: start, end: end, asleep: Int(hours * 3600), score: nil, stages: [], beats: [])
             } else if let start = date(p, "startDate", "start"), let end = date(p, "endDate", "end"), end > start, end >= oldest, let v = p["value"].string, had.insert(start).inserted {
