@@ -19,7 +19,9 @@ struct NiceLayout {
     private let pieces: [Piece], forms: [[Form]], area: Double, old: (w: Int, h: Int)
     /// How large the page is drawn at a size in cells.
     private let scale: (Int, Int) -> Double
-    private static let hole = 1.6, beam = 110
+    private static let hole = 1.6
+    /// How many arrangements to go on with at each step. A crowded page can need more: the next only when one finds nothing.
+    private static let beams = [110, 330, 1000]
 
     init(_ pieces: [Piece], screen: CGSize) {
         self.pieces = pieces
@@ -51,11 +53,19 @@ struct NiceLayout {
     /// The best arrangements, each clearly unlike the ones before it.
     func find(_ count: Int = 6) -> [Result] {
         guard pieces.count > 1, pieces.count <= 256 else { return [] }
+        for beam in Self.beams {
+            let best = find(count, beam)
+            if !best.isEmpty { return best }
+        }
+        return []
+    }
+
+    private func find(_ count: Int, _ beam: Int) -> [Result] {
         let sizes = pages()
         var found = [[Result]](repeating: [], count: sizes.count)
         found.withUnsafeMutableBufferPointer { out in
             let p = UncheckedBox(out)
-            DispatchQueue.concurrentPerform(iterations: sizes.count) { i in p.value[i] = fill(sizes[i].w, sizes[i].h) }
+            DispatchQueue.concurrentPerform(iterations: sizes.count) { i in p.value[i] = fill(sizes[i].w, sizes[i].h, beam) }
         }
         var best: [Result] = []
         for r in found.joined().sorted(by: { $0.cost < $1.cost }) {
@@ -95,7 +105,7 @@ struct NiceLayout {
 
     /// Fills a page from the left, always at the topmost free cell of the first column that has one,
     /// and goes on with the most promising few at each step.
-    private func fill(_ width: Int, _ height: Int) -> [Result] {
+    private func fill(_ width: Int, _ height: Int, _ beam: Int) -> [Result] {
         let full = UInt16((1 << height) - 1), n = pieces.count
         var start = Node(columns: .init(repeating: 0), left: .zero, parent: -1, piece: -1, form: 0, x: 0, y: 0, cost: 0, free: width * height, wanted: area, count: n)
         for i in 0..<n { start.left[i >> 6] |= 1 << UInt64(i & 63) }
@@ -109,9 +119,9 @@ struct NiceLayout {
             func offer(_ s: Step) {
                 guard s.guess < limit else { return }
                 steps.append(s)
-                if steps.count >= Self.beam * 12 {
+                if steps.count >= beam * 12 {
                     steps.sort { $0.guess < $1.guess }
-                    steps.removeLast(steps.count - Self.beam * 3)
+                    steps.removeLast(steps.count - beam * 3)
                     limit = steps[steps.count - 1].guess
                 }
             }
@@ -165,7 +175,7 @@ struct NiceLayout {
                 guard seen.insert(Key(columns: node.columns, left: node.left)).inserted else { continue }
                 nodes.append(node)
                 if node.count == 0 { done.append((nodes.count - 1, s.guess)) } else { front.append(nodes.count - 1) }
-                if front.count == Self.beam { break }
+                if front.count == beam { break }
             }
         }
         return done.sorted { $0.cost < $1.cost }.prefix(40).map { d in
