@@ -52,7 +52,7 @@ enum ReaderChecks {
         // Up close
         let coasts = Atlas.coasts.reduce(0) { $0 + $1.spots.count }, tile = CGSize(width: 600, height: 300)
         let onEarth = Atlas.coasts.allSatisfy { l in l.west >= -180 && l.east <= 180 && l.south >= -90 && l.north <= 90 }
-        ok("coasts and borders unpack", Atlas.coasts.count == 1140 && coasts == 20979 && Atlas.borders.count == 391 && onEarth)
+        ok("coasts and borders unpack", Atlas.coasts.count == 1353 && coasts == 35406 && Atlas.borders.count == 391 && onEarth)
         ok("rubbish isn't a map", Atlas.unpack("hello").isEmpty && Atlas.unpack("").isEmpty)
         let lisbon = Atlas.Place(lon: -9.14, lat: 38.72, span: 10), there = Atlas.Camera(lisbon, part: 1, in: tile), seen = there.at(Atlas.Spot(lon: -9.14, lat: 38.72), in: tile), edge = there.at(Atlas.Spot(lon: -4.14, lat: 38.72), in: tile)
         ok("the camera arrives", abs(seen.x - 300) < 0.01 && abs(seen.y - 138) < 0.01 && abs(edge.x - 600) < 0.01)
@@ -62,10 +62,12 @@ enum ReaderChecks {
         ok("the open sea is empty", Atlas.path(Atlas.coasts, closed: true, Atlas.Camera(Atlas.Place(lon: -130, lat: -35, span: 8), part: 1, in: tile), in: tile).isEmpty)
         let fiji = Atlas.path(Atlas.coasts, closed: true, Atlas.Camera(Atlas.Place(lon: 179.9, lat: -17.5, span: 12), part: 1, in: tile), in: tile).boundingRect
         ok("land on both sides of the date line", fiji.minX < 300 && fiji.maxX > 300)
-        let sh = DisasterFeed.shape(json(#"{"features":[{"geometry":{"type":"Polygon","coordinates":[[[178,-10],[-178,-10],[-178,-14],[178,-10]]]},"properties":{"Class":"Poly_Red","polygonlabel":"120 km/h"}},{"geometry":{"type":"Polygon","coordinates":[[[170,-10],[175,-10],[175,-14],[170,-10]]]},"properties":{"Class":"Poly_Green","polygonlabel":"60 km/h"}},{"geometry":{"type":"Polygon","coordinates":[[[1,1],[2,2],[3,1],[1,1]]]},"properties":{"Class":"Poly_Green","key":"1222"}},{"geometry":{"type":"Polygon","coordinates":[[[1,1],[2,2],[3,1],[1,1]]]},"properties":{"Class":"Poly_Global"}},{"geometry":{"type":"LineString","coordinates":[[1,1],[2,2]]},"properties":{"Class":"Line_Line_0","forecast":true}},{"geometry":{"type":"LineString","coordinates":[[0,0],[1,1]]},"properties":{"Class":"Line_Line_1","forecast":false}}]}"#))
+        let sh = DisasterFeed.shape(json(#"{"features":[{"geometry":{"type":"Polygon","coordinates":[[[178,-10],[-178,-10],[-178,-14],[178,-10]]]},"properties":{"Class":"Poly_Red","polygonlabel":"120 km/h"}},{"geometry":{"type":"Polygon","coordinates":[[[170,-10],[175,-10],[175,-14],[170,-10]]]},"properties":{"Class":"Poly_Green","polygonlabel":"60 km/h"}},{"geometry":{"type":"Polygon","coordinates":[[[1,1],[2,2],[3,1],[1,1]]]},"properties":{"Class":"Poly_Green","key":"1222"}},{"geometry":{"type":"Polygon","coordinates":[[[1,1],[2,2],[3,1],[1,1]]]},"properties":{"Class":"Poly_Global"}},{"geometry":{"type":"Polygon","coordinates":[[[1,1],[2,2],[3,1],[1,1]]]},"properties":{"Class":"Poly_Cones"}},{"geometry":{"type":"LineString","coordinates":[[1,1],[2,2]]},"properties":{"Class":"Line_Line_0","forecast":true}},{"geometry":{"type":"LineString","coordinates":[[0,0],[1,1]]},"properties":{"Class":"Line_Line_1","forecast":false}}]}"#))
         ok("a storm's winds and track", sh.areas.map(\.wind) == [1, 3] && sh.areas.last?.label == "120 km/h" && sh.track.count == 1 && sh.ahead.count == 1)
         ok("a storm over the date line stays whole", sh.areas.last?.rings.first?.west == 178 && sh.areas.last?.rings.first?.east == 182)
-        ok("no shape, no trouble", DisasterFeed.shape(json("[]")).isEmpty && DisasterFeed.Shape().reach(from: 0) == 0)
+        ok("no shape, no trouble", DisasterFeed.shape(json("[]")).isEmpty && DisasterFeed.Shape().place(near: 0, tall: 0.5) == nil)
+        let high = DisasterFeed.Shape(track: [Atlas.Line([Atlas.Spot(lon: 178, lat: -10), Atlas.Spot(lon: 182, lat: 10)])]).place(near: -179, tall: 0.5)
+        ok("the camera fits all of it, also when it's higher than wide", high?.lat == 0.0 && high?.lon == -180.0 && high?.span == 40.0)
         ok("a tornado warning has its outline", tw.first?.known?.areas.first?.rings.first?.spots.count == 4)
         for k in DisasterFeed.Kind.allCases { ok("\(k) has a symbol", NSImage(systemSymbolName: k.symbol, accessibilityDescription: nil) != nil) }
     }
