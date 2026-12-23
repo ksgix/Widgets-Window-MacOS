@@ -2,9 +2,9 @@
 // Nothing here is unpacked before someone zooms in, and only what's in view is worked out.
 import SwiftUI
 
-enum Globe {
+enum Atlas {
     struct Spot: Equatable, Sendable { var lon: Double, lat: Double }
-    struct Line: Sendable {
+    struct Line: Equatable, Sendable {
         let spots: [Spot], west: Double, east: Double, south: Double, north: Double
         init(_ s: [Spot]) {
             spots = s
@@ -134,42 +134,42 @@ enum Globe {
 
 /// Works out the camera for every moment of a flight, and nothing in between flights.
 struct Flight<Content: View>: View, Animatable {
-    let to: Globe.Place
+    let to: Atlas.Place
     var part: Double
     /// The logarithm of the span, so that zooming further is as even as the flight.
     var span: Double
     let size: CGSize
-    @ViewBuilder let content: (Globe.Camera) -> Content
+    @ViewBuilder let content: (Atlas.Camera) -> Content
 
-    init(to: Globe.Place, part: Double, size: CGSize, @ViewBuilder content: @escaping (Globe.Camera) -> Content) {
+    init(to: Atlas.Place, part: Double, size: CGSize, @ViewBuilder content: @escaping (Atlas.Camera) -> Content) {
         self.to = to; self.part = part; span = log(max(0.5, to.span)); self.size = size; self.content = content
     }
     var animatableData: AnimatablePair<Double, Double> {
         get { AnimatablePair(part, span) }
         set { part = newValue.first; span = newValue.second }
     }
-    var body: some View { content(Globe.Camera(Globe.Place(lon: to.lon, lat: to.lat, span: exp(span)), part: max(0, part), in: size)) }
+    var body: some View { content(Atlas.Camera(Atlas.Place(lon: to.lon, lat: to.lat, span: exp(span)), part: max(0, part), in: size)) }
 }
 
 /// Coasts, borders, and what an event covers, around one place.
 struct Region: View {
-    let place: Globe.Place
+    let place: Atlas.Place
     let shape: DisasterFeed.Shape?
     let color: Color
-    let camera: Globe.Camera
+    let camera: Atlas.Camera
     let size: CGSize
     @State private var lines: Lines?
 
     /// Drawn for one place of the camera. Everywhere else it's only moved and scaled.
-    struct Lines: Equatable { let coasts: Path, borders: Path, end: Globe.Camera }
-    private struct Key: Equatable { let place: Globe.Place, size: CGSize }
+    struct Lines: Equatable { let coasts: Path, borders: Path, end: Atlas.Camera }
+    private struct Key: Equatable { let place: Atlas.Place, size: CGSize }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             // The last ones stay until the next are ready.
             if let l = lines { Land(lines: l).equatable().modifier(Seen(from: l.end, by: camera, size: size)) }
             if let shape {
-                let end = Globe.Camera(place, part: 1, in: size)
+                let end = Atlas.Camera(place, part: 1, in: size)
                 Covered(shape: shape, color: color, end: end, size: size).equatable().modifier(Seen(from: end, by: camera, size: size))
             }
         }
@@ -178,8 +178,8 @@ struct Region: View {
         .task(id: Key(place: place, size: size)) {
             let place = self.place, size = self.size
             let made = await Task.detached(priority: .userInitiated) { () -> Lines in
-                let end = Globe.Camera(place, part: 1, in: size)
-                return Lines(coasts: Globe.path(Globe.coasts, closed: true, end, in: size), borders: Globe.path(Globe.borders, closed: false, end, in: size), end: end)
+                let end = Atlas.Camera(place, part: 1, in: size)
+                return Lines(coasts: Atlas.path(Atlas.coasts, closed: true, end, in: size), borders: Atlas.path(Atlas.borders, closed: false, end, in: size), end: end)
             }.value
             if !Task.isCancelled { lines = made }
         }
@@ -188,7 +188,7 @@ struct Region: View {
 
 /// A drawing made for one place of the camera, seen from another.
 private struct Seen: ViewModifier {
-    let from: Globe.Camera, by: Globe.Camera, size: CGSize
+    let from: Atlas.Camera, by: Atlas.Camera, size: CGSize
     func body(content: Content) -> some View {
         let sx = by.scaleX / from.scaleX, sy = by.scaleY / from.scaleY
         content.frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -216,7 +216,7 @@ private struct Land: View, Equatable {
 private struct Covered: View, Equatable {
     let shape: DisasterFeed.Shape
     let color: Color
-    let end: Globe.Camera
+    let end: Atlas.Camera
     let size: CGSize
     @Environment(\.unit) private var u
 
@@ -226,13 +226,13 @@ private struct Covered: View, Equatable {
         DrawnIn(delay: 0.05, time: 0.8) { t in
             ZStack(alignment: .topLeading) {
                 ForEach(Array(shape.areas.enumerated()), id: \.offset) { _, a in
-                    let c = a.color ?? color, p = Globe.path(a.rings, closed: true, end, in: size)
+                    let c = a.color ?? color, p = Atlas.path(a.rings, closed: true, end, in: size)
                     p.fill(c.opacity(shape.track.isEmpty ? 0.4 : 0.16), style: FillStyle(eoFill: true)).opacity(t)
                     p.trim(from: 0, to: t).stroke(c.opacity(0.9), lineWidth: 1.4 * u)
                 }
-                Globe.path(shape.track, closed: false, end, in: size).trim(from: 0, to: t)
+                Atlas.path(shape.track, closed: false, end, in: size).trim(from: 0, to: t)
                     .stroke(.white, style: StrokeStyle(lineWidth: 2.2 * u, lineCap: .round, lineJoin: .round))
-                Globe.path(shape.ahead, closed: false, end, in: size)
+                Atlas.path(shape.ahead, closed: false, end, in: size)
                     .stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: 1.8 * u, lineCap: .round, lineJoin: .round, dash: [1 * u, 5 * u])).opacity(t)
             }
         }

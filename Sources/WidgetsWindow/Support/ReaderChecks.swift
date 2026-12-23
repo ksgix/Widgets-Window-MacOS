@@ -50,16 +50,17 @@ enum ReaderChecks {
         let trip = DisasterFeed.tour(DisasterFeed.together([.gdacs: many + gd, .volcanoes: vo, .tornadoes: tw])).map(\.kind)
         ok("the ring visits the serious ones, then every kind", trip.count == 8 && trip.first == .tornadoes && Set(trip) == [.tornadoes, .floods, .fires, .storms, .volcanoes])
         // Up close
-        let coasts = Globe.coasts.reduce(0) { $0 + $1.spots.count }, tile = CGSize(width: 600, height: 300)
-        ok("coasts and borders unpack", Globe.coasts.count == 1140 && coasts == 20979 && Globe.borders.count == 391 && Globe.coasts.allSatisfy { $0.west >= -180 && $0.east <= 180 && $0.south >= -90 && $0.north <= 90 })
-        ok("rubbish isn't a map", Globe.unpack("hello").isEmpty && Globe.unpack("").isEmpty)
-        let lisbon = Globe.Place(lon: -9.14, lat: 38.72, span: 10), there = Globe.Camera(lisbon, part: 1, in: tile), seen = there.at(Globe.Spot(lon: -9.14, lat: 38.72), in: tile), edge = there.at(Globe.Spot(lon: -4.14, lat: 38.72), in: tile)
+        let coasts = Atlas.coasts.reduce(0) { $0 + $1.spots.count }, tile = CGSize(width: 600, height: 300)
+        let onEarth = Atlas.coasts.allSatisfy { l in l.west >= -180 && l.east <= 180 && l.south >= -90 && l.north <= 90 }
+        ok("coasts and borders unpack", Atlas.coasts.count == 1140 && coasts == 20979 && Atlas.borders.count == 391 && onEarth)
+        ok("rubbish isn't a map", Atlas.unpack("hello").isEmpty && Atlas.unpack("").isEmpty)
+        let lisbon = Atlas.Place(lon: -9.14, lat: 38.72, span: 10), there = Atlas.Camera(lisbon, part: 1, in: tile), seen = there.at(Atlas.Spot(lon: -9.14, lat: 38.72), in: tile), edge = there.at(Atlas.Spot(lon: -4.14, lat: 38.72), in: tile)
         ok("the camera arrives", abs(seen.x - 300) < 0.01 && abs(seen.y - 138) < 0.01 && abs(edge.x - 600) < 0.01)
-        ok("it starts with the whole world", Globe.Camera(lisbon, part: 0, in: tile) == Globe.Camera() && Globe.Camera().at(CGPoint(x: 5, y: 7)) == CGPoint(x: 5, y: 7))
-        let coast = Globe.path(Globe.coasts, closed: true, there, in: tile).boundingRect
+        ok("it starts with the whole world", Atlas.Camera(lisbon, part: 0, in: tile) == Atlas.Camera() && Atlas.Camera().at(CGPoint(x: 5, y: 7)) == CGPoint(x: 5, y: 7))
+        let coast = Atlas.path(Atlas.coasts, closed: true, there, in: tile).boundingRect
         ok("only what's in view is drawn", !coast.isEmpty && coast.minX >= -91 && coast.maxX <= 691 && coast.minY >= -76 && coast.maxY <= 376)
-        ok("the open sea is empty", Globe.path(Globe.coasts, closed: true, Globe.Camera(Globe.Place(lon: -130, lat: -35, span: 8), part: 1, in: tile), in: tile).isEmpty)
-        let fiji = Globe.path(Globe.coasts, closed: true, Globe.Camera(Globe.Place(lon: 179.9, lat: -17.5, span: 12), part: 1, in: tile), in: tile).boundingRect
+        ok("the open sea is empty", Atlas.path(Atlas.coasts, closed: true, Atlas.Camera(Atlas.Place(lon: -130, lat: -35, span: 8), part: 1, in: tile), in: tile).isEmpty)
+        let fiji = Atlas.path(Atlas.coasts, closed: true, Atlas.Camera(Atlas.Place(lon: 179.9, lat: -17.5, span: 12), part: 1, in: tile), in: tile).boundingRect
         ok("land on both sides of the date line", fiji.minX < 300 && fiji.maxX > 300)
         let sh = DisasterFeed.shape(json(#"{"features":[{"geometry":{"type":"Polygon","coordinates":[[[178,-10],[-178,-10],[-178,-14],[178,-10]]]},"properties":{"Class":"Poly_Red","polygonlabel":"120 km/h"}},{"geometry":{"type":"Polygon","coordinates":[[[170,-10],[175,-10],[175,-14],[170,-10]]]},"properties":{"Class":"Poly_Green","polygonlabel":"60 km/h"}},{"geometry":{"type":"Polygon","coordinates":[[[1,1],[2,2],[3,1],[1,1]]]},"properties":{"Class":"Poly_Green","key":"1222"}},{"geometry":{"type":"Polygon","coordinates":[[[1,1],[2,2],[3,1],[1,1]]]},"properties":{"Class":"Poly_Global"}},{"geometry":{"type":"LineString","coordinates":[[1,1],[2,2]]},"properties":{"Class":"Line_Line_0","forecast":true}},{"geometry":{"type":"LineString","coordinates":[[0,0],[1,1]]},"properties":{"Class":"Line_Line_1","forecast":false}}]}"#))
         ok("a storm's winds and track", sh.areas.map(\.wind) == [1, 3] && sh.areas.last?.label == "120 km/h" && sh.track.count == 1 && sh.ahead.count == 1)
@@ -242,7 +243,7 @@ enum ReaderChecks {
         ok("flight route", f.from?.code == "FRA" && f.to?.code == "JFK" && f.airline == "Lufthansa")
         let p = Plane.read(json(#"{"ac":[{"hex":"a","flight":"DLH400 ","lat":50,"lon":-20,"alt_baro":35000,"gs":480,"track":280},{"hex":"b","lat":1,"lon":2,"alt_baro":"ground"},{"hex":"c"}]}"#))
         ok("planes", p.count == 2 && p[0].call == "DLH400" && Int(p[0].height) == 10668 && p[1].lands)
-        ok("the globe", abs(Globe.km((50.03, 8.57), (40.64, -73.78)) - 6190) < 30 && Globe.way((50.03, 8.57), (40.64, -73.78)).allSatisfy { $0.lat > 40 && $0.lat < 56 } && Globe.way((1, 1), (1, 1)).count == 2)
+        ok("the globe", abs(Atlas.km((50.03, 8.57), (40.64, -73.78)) - 6190) < 30 && Atlas.way((50.03, 8.57), (40.64, -73.78)).allSatisfy { $0.lat > 40 && $0.lat < 56 } && Atlas.way((1, 1), (1, 1)).count == 2)
         let iso = ISO8601DateFormatter(), plan = iso.string(from: now.addingTimeInterval(300)), real = iso.string(from: now.addingTimeInterval(480))
         let d = DepartureFeed.read(json("{\"stopTimes\":[{\"tripId\":\"t\",\"routeShortName\":\"S1\",\"headsign\":\"Lakeside\",\"mode\":\"TRAM\",\"realTime\":true,\"cancelled\":false,\"place\":{\"scheduledDeparture\":\"\(plan)\",\"departure\":\"\(real)\",\"track\":\"4\"}}]}"))
         ok("departures", d.first.map { $0.late == 3 && $0.track == "4" && $0.line == "S1" && $0.live && !$0.off } == true)

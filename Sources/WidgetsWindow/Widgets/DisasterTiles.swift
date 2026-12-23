@@ -69,23 +69,22 @@ final class DisasterFeed: Feed {
     /// What an event covers, and for a storm where it was and where it's going.
     struct Shape: Equatable, Sendable {
         struct Area: Equatable, Sendable {
-            let rings: [Globe.Line], label: String
+            let rings: [Atlas.Line], label: String
             /// 1 to 3 for a storm's winds. Anything else has the event's own colour.
             var wind = 0
             var color: Color? { [1: Palette.teal, 2: Palette.orange, 3: Palette.red][wind] }
-            static func == (a: Area, b: Area) -> Bool { a.label == b.label && a.wind == b.wind && a.rings.map(\.spots) == b.rings.map(\.spots) }
         }
-        var areas: [Area] = [], track: [Globe.Line] = [], ahead: [Globe.Line] = []
+        var areas: [Area] = [], track: [Atlas.Line] = [], ahead: [Atlas.Line] = []
         var isEmpty: Bool { areas.isEmpty && track.isEmpty && ahead.isEmpty }
-        static func == (a: Shape, b: Shape) -> Bool { a.areas == b.areas && a.track.map(\.spots) == b.track.map(\.spots) && a.ahead.map(\.spots) == b.ahead.map(\.spots) }
 
         /// Degrees from side to side, around a place.
         func reach(from lon: Double) -> Double {
-            let all = areas.flatMap(\.rings) + track + ahead
-            var most = 0.0
+            var all: [Atlas.Line] = track + ahead, most = 0.0
+            for a in areas { all += a.rings }
             for l in all {
-                let turn = (((l.west + l.east) / 2 - lon) / 360).rounded() * 360
-                most = max(most, abs(l.west - turn - lon), abs(l.east - turn - lon))
+                let middle: Double = (l.west + l.east) / 2, turn: Double = ((middle - lon) / 360).rounded() * 360
+                let left: Double = abs(l.west - turn - lon), right: Double = abs(l.east - turn - lon)
+                most = max(most, left, right)
             }
             return 2 * most
         }
@@ -226,18 +225,18 @@ final class DisasterFeed: Feed {
 
     /// GDACS draws a storm's winds of 60, 90 and 120 km/h, where it was, and where it's expected.
     nonisolated static func shape(_ j: JSON) -> Shape {
-        func line(_ c: JSON) -> Globe.Line? {
-            let s: [Globe.Spot] = c.list.compactMap { p in
+        func line(_ c: JSON) -> Atlas.Line? {
+            let s: [Atlas.Spot] = c.list.compactMap { p in
                 guard let lon = p[0].number, let lat = p[1].number, abs(lon) <= 540, abs(lat) <= 90 else { return nil }
-                return Globe.Spot(lon: lon, lat: lat)
+                return Atlas.Spot(lon: lon, lat: lat)
             }
             // Across the date line it goes on past 180.
-            var out: [Globe.Spot] = [], turn = 0.0
+            var out: [Atlas.Spot] = [], turn = 0.0
             for (i, p) in s.enumerated() {
                 if i > 0 { let step = p.lon - s[i - 1].lon; if step > 180 { turn -= 360 } else if step < -180 { turn += 360 } }
-                out.append(Globe.Spot(lon: p.lon + turn, lat: p.lat))
+                out.append(Atlas.Spot(lon: p.lon + turn, lat: p.lat))
             }
-            return out.count > 1 ? Globe.Line(out) : nil
+            return out.count > 1 ? Atlas.Line(out) : nil
         }
         var out = Shape()
         for f in j["features"].list {
@@ -248,7 +247,10 @@ final class DisasterFeed: Feed {
             case "Polygon", "MultiPolygon":
                 // With a key it's the wind at one hour, which the whole zone has in it already.
                 guard sort.hasPrefix("Poly_"), sort != "Poly_Global", !p["key"].exists else { continue }
-                let rings = (g["type"].string == "Polygon" ? g["coordinates"].list : g["coordinates"].list.flatMap(\.list)).compactMap(line).filter { max($0.east - $0.west, $0.north - $0.south) > 0.005 }
+                var raw: [JSON] = g["coordinates"].list
+                if g["type"].string == "MultiPolygon" { raw = raw.flatMap(\.list) }
+                var rings: [Atlas.Line] = []
+                for c in raw { if let l = line(c), max(l.east - l.west, l.north - l.south) > 0.005 { rings.append(l) } }
                 if !rings.isEmpty { out.areas.append(Shape.Area(rings: rings, label: label, wind: ["Poly_Green": 1, "Poly_Orange": 2, "Poly_Red": 3][sort] ?? 0)) }
             default: continue
             }
@@ -289,7 +291,7 @@ final class DisasterFeed: Feed {
             let lons = corners.compactMap { $0[0].number }, lats = corners.compactMap { $0[1].number }
             guard let id = p["id"].string, !lons.isEmpty, lons.count == lats.count else { return nil }
             let place = p["areaDesc"].string?.components(separatedBy: ";").first ?? ""
-            let area = Shape.Area(rings: [Globe.Line(zip(lons, lats).map { Globe.Spot(lon: $0, lat: $1) })], label: "")
+            let area = Shape.Area(rings: [Atlas.Line(zip(lons, lats).map { Atlas.Spot(lon: $0, lat: $1) })], label: "")
             return Event(id: id, kind: .tornadoes, title: "Tornado warning" + (place.isEmpty ? "" : ", " + place), detail: "US", date: p["sent"].date ?? Date(),
                          lat: lats.reduce(0, +) / Double(lats.count), lon: lons.reduce(0, +) / Double(lons.count), level: 3, force: 0.5, link: "https://www.weather.gov", known: Shape(areas: [area]))
         }
@@ -322,11 +324,16 @@ final class DisasterFeed: Feed {
 
     /// A made-up hurricane that turns north.
     private static var sampleShape: Shape {
-        let was = [(-52.0, 14.5), (-56, 16), (-60, 18), (-64, 20), (-67, 22)], next = [(-67.0, 22), (-69.5, 24.5), (-71, 27.5), (-70.5, 31), (-67, 35)]
-        func line(_ p: [(Double, Double)]) -> Globe.Line { Globe.Line(p.map { Globe.Spot(lon: $0.0, lat: $0.1) }) }
+        let was: [(Double, Double)] = [(-52, 14.5), (-56, 16), (-60, 18), (-64, 20), (-67, 22)]
+        let next: [(Double, Double)] = [(-67, 22), (-69.5, 24.5), (-71, 27.5), (-70.5, 31), (-67, 35)]
+        func line(_ p: [(Double, Double)]) -> Atlas.Line { Atlas.Line(p.map { Atlas.Spot(lon: $0.0, lat: $0.1) }) }
         func zone(_ r: Double, _ wind: Int, _ label: String) -> Shape.Area {
             // Around the way it will go: out on one side, back on the other.
-            let left = next.enumerated().map { i, p in (p.0 - r * (1 - Double(i) * 0.12), p.1 + r * 0.3) }, right = next.enumerated().reversed().map { i, p in (p.0 + r * (1 - Double(i) * 0.12), p.1 - r * 0.3) }
+            var left: [(Double, Double)] = [], right: [(Double, Double)] = []
+            for (i, p) in next.enumerated() {
+                let wide: Double = r * (1 - Double(i) * 0.12)
+                left.append((p.0 - wide, p.1 + r * 0.3)); right.insert((p.0 + wide, p.1 - r * 0.3), at: 0)
+            }
             return Shape.Area(rings: [line(left + right + [left[0]])], label: label, wind: wind)
         }
         return Shape(areas: [zone(4.2, 1, "60 km/h"), zone(2.6, 2, "90 km/h"), zone(1.4, 3, "120 km/h")], track: [line(was)], ahead: [line(next)])
@@ -378,7 +385,7 @@ private struct DisasterTile: View {
     /// The one it's zoomed in on.
     @State private var opened: DisasterFeed.Event?
     /// Where the camera is or was last, and how far on the way: 0 is the whole world.
-    @State private var place = Globe.Place(lon: 0, lat: 0, span: 40)
+    @State private var place = Atlas.Place(lon: 0, lat: 0, span: 40)
     @State private var part = 0.0
     @State private var shape: DisasterFeed.Shape?
     /// Its colour, also on the way back.
@@ -433,7 +440,7 @@ private struct DisasterTile: View {
         shape = nil
         chosen = nil
         tint = danger(e)
-        place = Globe.Place(lon: e.lon, lat: e.lat, span: Self.span(e.kind))
+        place = Atlas.Place(lon: e.lon, lat: e.lat, span: Self.span(e.kind))
         withAnimation(pace) { opened = e; part = 1 }
     }
 
