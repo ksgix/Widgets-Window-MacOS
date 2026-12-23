@@ -243,7 +243,7 @@ enum ReaderChecks {
         ok("flight route", f.from?.code == "FRA" && f.to?.code == "JFK" && f.airline == "Lufthansa")
         let p = Plane.read(json(#"{"ac":[{"hex":"a","flight":"DLH400 ","lat":50,"lon":-20,"alt_baro":35000,"gs":480,"track":280},{"hex":"b","lat":1,"lon":2,"alt_baro":"ground"},{"hex":"c"}]}"#))
         ok("planes", p.count == 2 && p[0].call == "DLH400" && Int(p[0].height) == 10668 && p[1].lands)
-        ok("the globe", abs(Atlas.km((50.03, 8.57), (40.64, -73.78)) - 6190) < 30 && Atlas.way((50.03, 8.57), (40.64, -73.78)).allSatisfy { $0.lat > 40 && $0.lat < 56 } && Atlas.way((1, 1), (1, 1)).count == 2)
+        ok("the globe", abs(Globe.km((50.03, 8.57), (40.64, -73.78)) - 6190) < 30 && Globe.way((50.03, 8.57), (40.64, -73.78)).allSatisfy { $0.lat > 40 && $0.lat < 56 } && Globe.way((1, 1), (1, 1)).count == 2)
         let iso = ISO8601DateFormatter(), plan = iso.string(from: now.addingTimeInterval(300)), real = iso.string(from: now.addingTimeInterval(480))
         let d = DepartureFeed.read(json("{\"stopTimes\":[{\"tripId\":\"t\",\"routeShortName\":\"S1\",\"headsign\":\"Lakeside\",\"mode\":\"TRAM\",\"realTime\":true,\"cancelled\":false,\"place\":{\"scheduledDeparture\":\"\(plan)\",\"departure\":\"\(real)\",\"track\":\"4\"}}]}"))
         ok("departures", d.first.map { $0.late == 3 && $0.track == "4" && $0.line == "S1" && $0.live && !$0.off } == true)
