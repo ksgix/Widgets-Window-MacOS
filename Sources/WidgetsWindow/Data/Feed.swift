@@ -141,7 +141,7 @@ enum Web {
         c.timeoutIntervalForResource = 60
         c.httpCookieStorage = nil
         c.httpMaximumConnectionsPerHost = 4
-        c.httpAdditionalHeaders = ["User-Agent": "WidgetsWindow/2.1 (macOS)"]
+        c.httpAdditionalHeaders = ["User-Agent": "WidgetsWindow/2.2 (macOS)"]
         return URLSession(configuration: c)
     }()
 

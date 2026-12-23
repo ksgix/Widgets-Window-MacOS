@@ -181,7 +181,7 @@ final class DepartureFeed: Feed {
     override var every: Double { 60 }
     private static var known: [String: (id: String, name: String)] = [:]
     /// Transitous is run by volunteers, who ask apps to say where they come from.
-    private static let who = ["User-Agent": "WidgetsWindow/2.1 (https://github.com/ksgix/Widgets-Window-MacOS)"], base = "https://api.transitous.org/api/v1/"
+    private static let who = ["User-Agent": "WidgetsWindow/2.2 (https://github.com/ksgix/Widgets-Window-MacOS)"], base = "https://api.transitous.org/api/v1/"
 
     override func load() async throws {
         let name = key.trimmingCharacters(in: .whitespaces)
