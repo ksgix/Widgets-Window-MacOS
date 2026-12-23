@@ -40,7 +40,7 @@ EONET's own fires were left out: they were all in the US, and most were planned 
 
 A click on an event flies to it; a click beside it, or "World", flies back. A small button opens the event's page.
 
-- The dotted map gives way to coastlines and borders, from Natural Earth at 1:50 million, simplified to about 5 km: 72 KB in the app.
+- The dotted map gives way to coastlines and borders, from Natural Earth at 1:50 million, simplified to about 2 km: 106 KB in the app.
 - A storm shows where its winds pass 60, 90 and 120 km/h, its track, and where it's expected (dotted). A fire, a flood and a tornado warning show the ground they cover. The rest have no outline.
 - One camera places everything, so markers, coasts and outlines move as one.
 

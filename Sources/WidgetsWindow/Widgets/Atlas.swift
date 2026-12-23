@@ -134,21 +134,21 @@ enum Atlas {
 
 /// Works out the camera for every moment of a flight, and nothing in between flights.
 struct Flight<Content: View>: View, Animatable {
-    let to: Atlas.Place
     var part: Double
+    var lon: Double, lat: Double
     /// The logarithm of the span, so that zooming further is as even as the flight.
     var span: Double
     let size: CGSize
     @ViewBuilder let content: (Atlas.Camera) -> Content
 
     init(to: Atlas.Place, part: Double, size: CGSize, @ViewBuilder content: @escaping (Atlas.Camera) -> Content) {
-        self.to = to; self.part = part; span = log(max(0.5, to.span)); self.size = size; self.content = content
+        self.part = part; lon = to.lon; lat = to.lat; span = log(max(0.5, to.span)); self.size = size; self.content = content
     }
-    var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(part, span) }
-        set { part = newValue.first; span = newValue.second }
+    var animatableData: AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>> {
+        get { AnimatablePair(AnimatablePair(part, span), AnimatablePair(lon, lat)) }
+        set { part = newValue.first.first; span = newValue.first.second; lon = newValue.second.first; lat = newValue.second.second }
     }
-    var body: some View { content(Atlas.Camera(Atlas.Place(lon: to.lon, lat: to.lat, span: exp(span)), part: max(0, part), in: size)) }
+    var body: some View { content(Atlas.Camera(Atlas.Place(lon: lon, lat: lat, span: exp(span)), part: max(0, part), in: size)) }
 }
 
 /// Coasts, borders, and what an event covers, around one place.
@@ -227,8 +227,8 @@ private struct Covered: View, Equatable {
             ZStack(alignment: .topLeading) {
                 ForEach(Array(shape.areas.enumerated()), id: \.offset) { _, a in
                     let c = a.color ?? color, p = Atlas.path(a.rings, closed: true, end, in: size)
-                    p.fill(c.opacity(shape.track.isEmpty ? 0.4 : 0.16), style: FillStyle(eoFill: true)).opacity(t)
-                    p.trim(from: 0, to: t).stroke(c.opacity(0.9), lineWidth: 1.4 * u)
+                    p.fill(c.opacity(a.wind == 0 ? 0.5 : 0.16), style: FillStyle(eoFill: true)).opacity(t)
+                    p.trim(from: 0, to: t).stroke(c.opacity(0.9), lineWidth: (a.wind == 0 ? 0.7 : 1.4) * u)
                 }
                 Atlas.path(shape.track, closed: false, end, in: size).trim(from: 0, to: t)
                     .stroke(.white, style: StrokeStyle(lineWidth: 2.2 * u, lineCap: .round, lineJoin: .round))

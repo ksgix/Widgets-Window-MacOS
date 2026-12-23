@@ -84,16 +84,21 @@ final class DisasterFeed: Feed {
         var areas: [Area] = [], track: [Atlas.Line] = [], ahead: [Atlas.Line] = []
         var isEmpty: Bool { areas.isEmpty && track.isEmpty && ahead.isEmpty }
 
-        /// Degrees from side to side, around a place.
-        func reach(from lon: Double) -> Double {
-            var all: [Atlas.Line] = track + ahead, most = 0.0
+        /// Where to look to see all of it, on a map this many times as high as wide. Nil when there's nothing.
+        func place(near lon: Double, tall: Double) -> Atlas.Place? {
+            var all: [Atlas.Line] = track + ahead
+            var west = 1000.0, east = -1000.0, south = 90.0, north = -90.0
             for a in areas { all += a.rings }
             for l in all {
                 let middle: Double = (l.west + l.east) / 2, turn: Double = ((middle - lon) / 360).rounded() * 360
-                let left: Double = abs(l.west - turn - lon), right: Double = abs(l.east - turn - lon)
-                most = max(most, left, right)
+                west = min(west, l.west - turn); east = max(east, l.east - turn)
+                south = min(south, l.south); north = max(north, l.north)
             }
-            return 2 * most
+            guard east > west else { return nil }
+            let lat = (south + north) / 2
+            // How wide the map gets to be this high.
+            let wide: Double = (north - south) / max(0.1, tall) / max(0.3, cos(lat * .pi / 180))
+            return Atlas.Place(lon: (west + east) / 2, lat: lat, span: max(east - west, wide))
         }
     }
 
@@ -262,7 +267,7 @@ final class DisasterFeed: Feed {
                 if let l = line(g["coordinates"]) { if p["forecast"].bool == true { out.ahead.append(l) } else { out.track.append(l) } }
             case "Polygon", "MultiPolygon":
                 // With a key it's the wind at one hour, which the whole zone has in it already.
-                guard sort.hasPrefix("Poly_"), sort != "Poly_Global", !p["key"].exists else { continue }
+                guard sort.hasPrefix("Poly_"), sort != "Poly_Global", sort != "Poly_Cones", !p["key"].exists else { continue }
                 var raw: [JSON] = g["coordinates"].list
                 if g["type"].string == "MultiPolygon" { raw = raw.flatMap(\.list) }
                 var rings: [Atlas.Line] = []
@@ -426,6 +431,8 @@ private struct DisasterTile: View {
     /// Where the camera is or was last, and how far on the way: 0 is the whole world.
     @State private var place = Atlas.Place(lon: 0, lat: 0, span: 40)
     @State private var part = 0.0
+    /// The map's height for its width.
+    @State private var tall = 0.45
     @State private var shape: DisasterFeed.Shape?
     /// Its colour, also on the way back.
     @State private var tint = Color.white
@@ -479,8 +486,11 @@ private struct DisasterTile: View {
         shape = nil
         chosen = nil
         tint = danger(e)
-        place = Atlas.Place(lon: e.lon, lat: e.lat, span: Self.span(e.kind))
-        withAnimation(pace) { opened = e; part = 1 }
+        // First turn the camera, without a sound: from out here it makes no difference. Then go.
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { place = Atlas.Place(lon: e.lon, lat: e.lat, span: Self.span(e.kind)) }
+        DispatchQueue.main.async { withAnimation(pace) { opened = e; part = 1 } }
     }
 
     private func close() {
@@ -495,8 +505,11 @@ private struct DisasterTile: View {
         if !calm { try? await Task.sleep(for: .seconds(0.7)) }
         guard !Task.isCancelled else { return }
         shape = s
-        let fit = min(e.kind == .droughts ? 130 : 80, max(e.kind == .storms ? 20 : 4, s.reach(from: e.lon) * (e.kind == .droughts ? 1.3 : 1.9)))
-        if abs(log(fit / place.span)) > 0.15 { withAnimation(pace) { place.span = fit } }
+        guard var fit = s.place(near: e.lon, tall: tall) else { return }
+        // With air around it, and never so close that there's nothing else to see.
+        let least: Double = e.kind == .storms ? 14 : 1.8, most: Double = e.kind == .droughts ? 140 : 80, air: Double = e.kind == .droughts ? 1.25 : e.kind == .storms ? 1.35 : 2.6
+        fit.span = min(most, max(least, fit.span * air))
+        withAnimation(pace) { place = fit }
     }
 
     /// Degrees from side to side to begin with.
@@ -528,6 +541,10 @@ private struct DisasterTile: View {
                     WorldMap().scaleEffect(x: cam.scaleX, y: cam.scaleY, anchor: .topLeading).offset(x: cam.x, y: cam.y)
                         .opacity(max(0, 1 - cam.part * 2.2))
                     if cam.part > 0.001 { Region(place: place, shape: shape, color: tint, camera: cam, size: g.size) }
+                    // So the words stay readable over coasts.
+                    LinearGradient(colors: [.black.opacity(0), .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: g.size.height * 0.42 + 18 * u).padding(.horizontal, -10 * u).frame(maxHeight: .infinity, alignment: .bottom).offset(y: 18 * u)
+                        .opacity(cam.part).allowsHitTesting(false)
                     // The worst on top.
                     ForEach(events.reversed()) { e in
                         spot(e).position(cam.at(WorldMap.point(lat: e.lat, lon: e.lon, in: g.size))).transition(.scale(scale: 0.2).combined(with: .opacity))
@@ -538,15 +555,23 @@ private struct DisasterTile: View {
             }
             .contentShape(Rectangle())
             .onTapGesture { if opened != nil { close() } }
+            .onAppear { tall = g.size.height / max(1, g.size.width) }
+            .onChange(of: g.size) { tall = g.size.height / max(1, g.size.width) }
         }
         // Up close most of the map is outside.
         .clipShape(Window(x: 10 * u, y: 18 * u, corner: 26 * edge))
     }
 
+    /// Whether what it covers is large enough here to be seen without its symbol.
+    private var covers: Bool {
+        guard let e = opened, let s = shape, !s.areas.isEmpty, let all = s.place(near: e.lon, tall: tall) else { return false }
+        return all.span / place.span > 0.12
+    }
+
     private func spot(_ e: DisasterFeed.Event) -> some View {
         let back = only.map { $0 != e.kind } ?? false
         // The ground that burns says more than a flame on top of it.
-        let bare = opened?.id == e.id && shape?.areas.isEmpty == false && e.kind != .storms
+        let bare = opened?.id == e.id && e.kind != .storms && covers
         return Marker(event: e, lively: ![.fires, .droughts].contains(e.kind) || e.level > 1 || e.force > 0.55).equatable()
             .opacity(bare ? 0 : back ? 0.12 : 1).animation(.easeOut(duration: 0.25), value: back).animation(.easeOut(duration: 0.5), value: bare)
             .onHover { inside in if inside { chosen = e } else if chosen?.id == e.id { chosen = nil } }
@@ -672,7 +697,7 @@ private struct Words: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 9 * u) {
-            Image(systemName: event.kind.symbol).font(.system(size: 21 * u, weight: .semibold)).foregroundStyle(danger(event)).frame(width: 28 * u)
+            Image(systemName: event.kind.symbol).font(.system(size: (event.kind == .volcanoes ? 16 : 21) * u, weight: .semibold)).foregroundStyle(danger(event)).frame(width: 28 * u)
             VStack(alignment: .leading, spacing: 1 * u) {
                 Text(event.title).font(.system(size: 15 * u, weight: .semibold)).lineLimit(1)
                 Text([event.detail, when].filter { !$0.isEmpty }.joined(separator: ", ")).font(.system(size: 12 * u)).monospacedDigit().foregroundStyle(.quiet).lineLimit(1)
