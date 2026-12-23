@@ -82,6 +82,8 @@ Some widgets can read from several apps. Choose one in the widget's options.
 
 Tasks from TickTick, Apple Reminders and Todoist can be changed in the widget: point at one, click the pencil, then type and pick a flag for how urgent it is. Return saves, Esc leaves it as it was.
 
+![The Disasters widget: a dotted map of the world with storms, fires, floods, volcanoes, a tornado and earthquakes, all made up](docs/disasters.png)
+
 Click an event in **Disasters** to fly there: coastlines and borders come into view, with a storm's winds and track, or the ground a fire or flood covers. Click beside it to go back.
 
 **Disasters** is for seeing what happens in the world, not for your safety: the data can be late or incomplete, so follow your local authorities. Fires, storms and floods come from GDACS (the UN and the EU), volcanoes from NASA, earthquakes from the US Geological Survey. Tsunami alerts cover the Pacific, the Caribbean and North America, and tornado warnings only the US. Droughts are off until you turn them on in the options. Solar storms show in the corner when there is one or one is expected, from the US space weather center.
@@ -153,7 +155,7 @@ When the numbers are more than five minutes old as you open the window, or when 
 
 - macOS 14 Sonoma or later
 - An Apple silicon or Intel Mac
-- Only to build it yourself: Xcode or the Swift command-line tools, version 5.9 or later
+- Only to build it yourself: Xcode 26 (Xcode 16 is too old for it)
 
 ## Install
 
