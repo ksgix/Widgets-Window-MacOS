@@ -82,6 +82,8 @@ Some widgets can read from several apps. Choose one in the widget's options.
 
 Tasks from TickTick, Apple Reminders and Todoist can be changed in the widget: point at one, click the pencil, then type and pick a flag for how urgent it is. Return saves, Esc leaves it as it was.
 
+Click an event in **Disasters** to fly there: coastlines and borders come into view, with a storm's winds and track, or the ground a fire or flood covers. Click beside it to go back.
+
 **Disasters** is for seeing what happens in the world, not for your safety: the data can be late or incomplete, so follow your local authorities. Fires, storms and floods come from GDACS (the UN and the EU), volcanoes from NASA, earthquakes from the US Geological Survey. Tsunami alerts cover the Pacific, the Caribbean and North America, and tornado warnings only the US.
 
 Accounts are set up in Settings → Accounts. Each one says where to get what it asks for. A few things to know:

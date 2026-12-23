@@ -8,7 +8,7 @@ The Earthquakes widget shows one kind. This one shows what's happening in the wo
 
 - One symbol and one calm colour for each kind. The more serious ones are bigger, and orange or red.
 - It moves like the other widgets: markers appear from west to east, storms spin, fires flicker, and a ring glides from one of the worst to the next while the words change. It waits while the pointer is over the widget.
-- Point at an event to read about it, click it for its page. Point at a kind in the key to see only those.
+- Point at an event to read about it, click it to fly there. Point at a kind in the key to see only those.
 - Each kind can be turned off in the options.
 - A source that's down doesn't take the others with it. A small note says what's missing.
 
@@ -36,3 +36,17 @@ EONET's own fires were left out: they were all in the US, and most were planned 
 1. **A new widget** (picked).
 2. More kinds in Earthquakes: that changes it for people who like it as it is.
 3. A widget for each kind: most would show an empty map.
+
+## Up close
+
+A click on an event flies to it; a click beside it, or "World", flies back. A small button opens the event's page.
+
+- The dotted map gives way to coastlines and borders, from Natural Earth at 1:50 million, simplified to about 2 km: 106 KB in the app.
+- A storm shows where its winds pass 60, 90 and 120 km/h, its track, and where it's expected (dotted). A fire, a flood and a tornado warning show the ground they cover. The rest have no outline.
+- One camera places everything, so markers, coasts and outlines move as one.
+
+Kept light:
+
+- Nothing is unpacked or drawn before someone zooms in. Then only what's in view, once, away from the main thread. During the flight it's only moved and scaled.
+- An outline is asked for when its event is opened, and kept for a while.
+- GDACS' list (about 700 KB) is only fetched again when it has changed.
