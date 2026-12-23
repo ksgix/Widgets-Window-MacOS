@@ -15,7 +15,6 @@ The Earthquakes widget shows one kind. This one shows what's happening in the wo
 ## Non-goals
 
 - Warning you. The data can be late.
-- Droughts: they last for months and cover whole regions.
 
 ## Sources, none of which needs an account
 
@@ -50,3 +49,8 @@ Kept light:
 - Nothing is unpacked or drawn before someone zooms in. Then only what's in view, once, away from the main thread. During the flight it's only moved and scaled.
 - An outline is asked for when its event is opened, and kept for a while.
 - GDACS' list (about 700 KB) is only fetched again when it has changed.
+
+## Droughts and solar storms
+
+- **Droughts** come from GDACS with the ground they cover. They're off by default, and never count as urgent: they last for months. GDACS marks each ten days as over, so those updated in the past 30 days are shown.
+- **Solar storms** have no place on the map. A small sun in the corner says what's going on, or that a storm is likely in the next three days. On a quiet day there's nothing. From NOAA's space weather scales, about 1 KB.

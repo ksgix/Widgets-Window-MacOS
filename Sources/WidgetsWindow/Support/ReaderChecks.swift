@@ -49,6 +49,22 @@ enum ReaderChecks {
         ok("the most serious first", both.first?.kind == .tornadoes && both.count == 5 && both.last?.kind == .fires)
         let trip = DisasterFeed.tour(DisasterFeed.together([.gdacs: many + gd, .volcanoes: vo, .tornadoes: tw])).map(\.kind)
         ok("the ring visits the serious ones, then every kind", trip.count == 8 && trip.first == .tornadoes && Set(trip) == [.tornadoes, .floods, .fires, .storms, .volcanoes])
+        // Droughts and the sun
+        var dry = "<rss xmlns:gdacs=\"http://www.gdacs.org\" xmlns:geo=\"http://www.w3.org/2003/01/geo/wgs84_pos#\"><channel>"
+        for day in ["Mon, 21 Dec 2026", "Fri, 21 Aug 2026"] {
+            let more = "<gdacs:eventname>Central America-2026</gdacs:eventname><gdacs:episodeid>18</gdacs:episodeid><gdacs:todate>\(day) 00:00:00 GMT</gdacs:todate>"
+            dry += item("DR", 80, 17.2, -93.7, "Orange", "433400", more, now: false)
+        }
+        dry += "</channel></rss>"
+        let dr = DisasterFeed.gdacs(Data(dry.utf8), now: Dates.read("2026-12-23T00:00:00Z")!)
+        ok("a drought from its last ten days", dr.count == 1 && dr[0].title == "Drought, Central America" && dr[0].detail.hasSuffix("km² affected") && dr[0].shape.contains("eventtype=DR"))
+        ok("a drought isn't news", DisasterFeed.together([.gdacs: dr + gd]).last?.kind == .droughts && dr.first?.urgent == false)
+        func sun(_ g: String, _ r: String, _ next: String) -> DisasterFeed.Event? {
+            DisasterFeed.solar(json("{\"0\":{\"G\":{\"Scale\":\"\(g)\"},\"R\":{\"Scale\":\"\(r)\"},\"S\":{\"Scale\":\"0\"}},\"1\":{\"G\":{\"Scale\":\"0\"}},\"2\":{\"DateStamp\":\"2026-12-24\",\"G\":{\"Scale\":\"\(next)\"},\"R\":{\"Scale\":null}}}"))
+        }
+        ok("a quiet sun says nothing", sun("0", "0", "0") == nil && DisasterFeed.solar(json("[]")) == nil)
+        ok("a solar storm", sun("4", "1", "0")?.title == "Solar storm, severe" && sun("4", "1", "0")?.level == 3 && sun("1", "3", "0")?.title == "Solar flare, strong")
+        ok("a storm that's expected", sun("0", "0", "1")?.title.hasPrefix("Solar storm likely ") == true && sun("0", "0", "1")?.level == 1)
         // Up close
         let coasts = Atlas.coasts.reduce(0) { $0 + $1.spots.count }, tile = CGSize(width: 600, height: 300)
         let onEarth = Atlas.coasts.allSatisfy { l in l.west >= -180 && l.east <= 180 && l.south >= -90 && l.north <= 90 }
