@@ -2,7 +2,7 @@
 
 # Widgets Window
 
-Your widgets, one shortcut away. Press **⌥W** and your screen goes out of focus while the widgets come into focus on top of it. There are 99 of them, from weather, music and tasks to your portfolio, your next train and last night's scores. Put them where you like, or draw your own in the studio. Press it again and they're gone. Nothing sits on your wallpaper, and nothing is drawn while the widgets are away.
+Your widgets, one shortcut away. Press **⌥W** and your screen goes out of focus while the widgets come into focus on top of it. There are 100 of them, from weather, music and tasks to your portfolio, your next train and last night's scores. Put them where you like, or draw your own in the studio. Press it again and they're gone. Nothing sits on your wallpaper, and nothing is drawn while the widgets are away.
 
 A native macOS app in Swift and SwiftUI.
 
@@ -48,7 +48,7 @@ Settings → Layout does the same in a small copy of your screen. Settings → G
 | Your Mac | Screen time, battery, processor, memory, network, disk, busiest apps, device batteries, uptime, volume, apps, shortcuts, recent files, calculator, home |
 | Code and work | GitHub, a repository, [Claude limits](#claude-limits), coding time, npm downloads, is it down?, builds, Vercel, Sentry, website visitors, Docker containers, Slack mentions, tracked time |
 | Money | [Portfolio](#portfolio), candles, market map, fear and greed, crypto, currency, shares |
-| News | News (newspapers, Kagi News on about 200 topics, or any RSS feed), Hacker News, on this day |
+| News | World events (wars, elections, holidays, festivals, championships and more on a map), news (newspapers, Kagi News on about 200 topics, or any RSS feed), Hacker News, on this day |
 | Social and video | YouTube, Twitch, Bluesky, Mastodon, Lemmy, Discord, Stack Overflow |
 | Books, films and shows | Bookshelf, film diary, continue watching, next episodes, podcasts |
 | Travel | Flight, departures, planes overhead |
@@ -85,6 +85,8 @@ Tasks from TickTick, Apple Reminders and Todoist can be changed in the widget: p
 ![The Disasters widget: a dotted map of the world with storms, fires, floods, volcanoes, a tornado and earthquakes, all made up](docs/disasters.png)
 
 Click an event in **Disasters** to fly there: coastlines and borders come into view, with a storm's winds and track, or the ground a fire or flood covers. Click beside it to go back.
+
+**World events** comes from Wikipedia, Wikidata, Nager.Date, the World Health Organization and The Space Devs, and from [a list of about 160 yearly events](docs/world-events.json) in this repository. The app reads that list once a day, so a new date reaches you without an update. Conflicts are marked on a country, not on a front line, and Wikipedia can be late or disputed. Where a date isn't confirmed, it says so.
 
 **Disasters** is for seeing what happens in the world, not for your safety: the data can be late or incomplete, so follow your local authorities. Fires, storms and floods come from GDACS (the UN and the EU), volcanoes from NASA, earthquakes from the US Geological Survey. Tsunami alerts cover the Pacific, the Caribbean and North America, and tornado warnings only the US. Droughts are off until you turn them on in the options. Solar storms show in the corner when there is one or one is expected, from the US space weather center.
 

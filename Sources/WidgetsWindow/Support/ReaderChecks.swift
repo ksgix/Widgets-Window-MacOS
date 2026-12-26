@@ -5,6 +5,73 @@ import SwiftUI
 
 @MainActor
 enum ReaderChecks {
+    /// World events: the list, each source's form, and what's chosen from them.
+    private static func world(_ ok: (String, Bool) -> Void) {
+        func json(_ s: String) -> JSON { JSON(try? JSONSerialization.jsonObject(with: Data(s.utf8))) }
+        func day(_ s: String) -> Date { Dates.read(s)! }
+        let now = day("2026-12-26").addingTimeInterval(12 * 3600), all = Set(WorldFeed.Kind.allCases)
+
+        // The app's own list
+        let list = WorldFeed.list(WorldFeed.own, now: now)
+        ok("the yearly events unpack", list.count == 158 && Set(list.map(\.id)).count == 158)
+        let burning = list.first { $0.name == "Burning Man" }
+        ok("Burning Man", burning?.from == day("2027-08-29") && burning?.to == day("2027-09-07") && burning?.kind == .festivals && burning?.about == "")
+        ok("a star is every year", list.first { $0.name == "San Fermín" }?.from == day("2027-07-06") && list.first { $0.name == "New Year's Eve" }?.from == day("2026-12-31"))
+        ok("an eclipse has its path", list.filter { $0.shape != nil }.count == 2)
+        ok("a broken list is no list", WorldFeed.list(Data("{".utf8), now: now).isEmpty && WorldFeed.list(Data(#"{"events":[["festivals","x",99,0,"2027-01-01","2027-01-01","","",1],["nothing","x",9,0,"2027-01-01","2027-01-01","","",1],["sky"]]}"#.utf8), now: now).isEmpty)
+        if let d = FileManager.default.contents(atPath: "docs/world-events.json") { ok("the list on GitHub can be read", WorldFeed.list(d, now: now).count > 40) }
+
+        // Wars
+        let flags = "{{flag|Myanmar}}<br>{{flag|India}}"
+        let wiki = "==List==\n===Major wars (10,000)===\n{|\n|-\n! Start\n|-\n| 1948\n|{{Tree list}}\n* [[Myanmar conflict|Myanmar civil war]] ([[Myanmar civil war (2021–present)|since 2021]])<ref name=\"a\">x</ref>\n** [[Rohingya conflict]]\n| \(flags)\n|}\n===Minor wars (1,000)===\n{|\n|-\n| 2002\n|\n* [[War in the Sahel|War in the Sahel]]\n** [[Mali War|Insurgency in Mali]]\n| {{flag|Algeria}}<br>{{flag|Mali}}\n|}\n===Conflicts (100)===\n|-\n| 1999\n* [[Small]]\n| {{flag|Chad}}"
+        let wars = WorldFeed.wars(wiki)
+        ok("wars", wars.map(\.name) == ["Myanmar civil war", "War in the Sahel"] && wars.map(\.size) == [3, 2])
+        ok("a war is where its name says", wars.map(\.lit) == [["MM"], ["ML"]] && wars.first?.when(now) == "since 1948")
+        ok("no list, no wars", WorldFeed.wars("").isEmpty && WorldFeed.wars("===Major wars").isEmpty)
+
+        // Elections
+        let votes = WorldFeed.elections("==January==\n* 16 January: [[Elections in Nigeria|Nigeria]], [[2027 Nigerian general election|President, Senate]]<ref>1</ref>\n==October==\n* 25 October:\n** [[Elections in Serbia|Serbia]], [[2026 Serbian parliamentary election|Parliament]]\n* [[List of elections in 2026]]", year: 2027)
+        ok("elections", votes.map(\.name) == ["Nigerian general election", "Serbian parliamentary election"] && votes.map(\.lit) == [["NG"], ["RS"]] && votes.first?.from == day("2027-01-16") && votes.last?.from == day("2027-10-25"))
+
+        // Holidays
+        func holiday(_ n: String, _ c: String, _ d: String, _ type: String = "Public") -> String { "{\"date\":\"\(d)\",\"name\":\"\(n)\",\"countryCode\":\"\(c)\",\"global\":true,\"types\":[\"\(type)\"]}" }
+        let off = WorldFeed.holidays(json("[" + [holiday("New Year's Day", "PT", "2027-01-01"), holiday("New Year's Day", "BR", "2027-01-01"), holiday("New Year's Day", "JP", "2027-01-02"), holiday("St. Stephen's Day", "PL", "2026-12-26"), holiday("Boxing Day", "GB", "2026-12-28"), holiday("Bank day", "DE", "2026-12-31", "Bank")].joined(separator: ",") + "]"), home: "PT")
+        let ny = off.first { $0.name == "New Year's Day" }, boxing = off.first { $0.name == "Boxing Day" }
+        ok("one holiday, many countries", off.count == 2 && ny.map { Set($0.lit) } == ["PT", "BR", "JP"] && ny?.detail == "in 3 countries" && ny?.from == day("2027-01-01") && boxing?.lit.count == 2)
+        ok("a holiday stands where you are", ny?.lat == WorldPlaces.all["PT"]?.lat)
+
+        // The rest
+        let row = json(#"[{"e":{"value":"http://www.wikidata.org/entity/Q1"},"eLabel":{"value":"2027 European Figure Skating Championships"},"s":{"value":"2027-01-18T00:00:00Z"},"f":{"value":"2027-01-24T00:00:00Z"},"coord":{"value":"Point(6.6 46.5)"},"n":{"value":"9"},"article":{"value":"https://en.wikipedia.org/wiki/2027_European_Figure"}},{"e":{"value":"Q2"},"eLabel":{"value":"Q2"},"s":{"value":"2027-01-18T00:00:00Z"},"f":{"value":"2027-01-24T00:00:00Z"},"coord":{"value":"Point(6.6 46.5)"}}]"#).list
+        let skating = WorldFeed.sports(row)
+        ok("championships", skating.count == 1 && skating[0].lat == 46.5 && skating[0].from == day("2027-01-18") && skating[0].to == day("2027-01-25") && skating[0].article == "2027 European Figure")
+        ok("protests", WorldFeed.protests(row).count == 1 && WorldFeed.protests(row)[0].when(now) == "since " + WorldFeed.Event.day(day("2027-01-18")))
+        let ill = WorldFeed.outbreaks(json(#"{"value":[{"Id":"1","Title":"Nipah virus infection-India","PublicationDate":"2026-12-19T11:09:43Z","ItemDefaultUrl":"/2026-DON634"},{"Id":"2","Title":"Ebola disease- Democratic Republic of the Congo","PublicationDate":"2026-12-18T11:09:43Z"},{"Id":"3","Title":"Yellow fever - WHO African Region","PublicationDate":"2026-12-18T11:09:43Z"},{"Id":"4","Title":"Mpox-Germany","PublicationDate":"2026-09-18T11:09:43Z"}]}"#), now: now)
+        ok("outbreaks", ill.map(\.lit) == [["IN"], ["CD"]] && ill[0].name == "Nipah virus infection" && ill[0].link.hasSuffix("/2026-DON634"))
+        let up = WorldFeed.launches(json(#"{"results":[{"id":"a","name":"Falcon 9 | Starlink Group 1","net":"2026-12-27T03:30:00Z","net_precision":{"abbrev":"MIN"},"pad":{"latitude":28.5,"longitude":-80.5}},{"id":"b","name":"Late | One","net":"2027-03-01T00:00:00Z","net_precision":{"abbrev":"M"},"pad":{"latitude":28.5,"longitude":-80.5}}]}"#))
+        ok("launches", up.count == 1 && up[0].name == "Starlink Group 1" && up[0].detail == "Falcon 9" && up[0].size == 1)
+
+        // Choosing
+        let mixed = WorldFeed.together([.list: list, .wars: wars, .elections: votes, .sports: skating, .holidays: off, .protests: WorldFeed.protests(row)])
+        let on = WorldFeed.pick(mixed, soon: false, kinds: all, now: now), next = WorldFeed.pick(mixed, soon: true, kinds: all, now: now)
+        ok("what's on now", on.contains { $0.kind == .wars } && !on.contains { $0.name == "CES" } && on.allSatisfy { $0.about.isEmpty })
+        ok("what's next", next.count > 8 && next.contains { $0.name == "CES" } && next.contains { $0.name == "World Economic Forum" } && !next.contains { $0.kind == .wars } && !next.contains { $0.name == "Burning Man" })
+        ok("something of every kind first", Set(next.prefix(6).map(\.kind)).count == 6 && next.count <= 40)
+        ok("a kind that's off is off", WorldFeed.pick(mixed, soon: true, kinds: [.fairs], now: now).allSatisfy { $0.kind == .fairs } && WorldFeed.pick(mixed, soon: false, kinds: [], now: now).isEmpty)
+        let ces = list.first { $0.name == "CES" }
+        ok("a countdown", ces?.when(now) == "in 11 days" && ces?.when(day("2027-01-05")) == "tomorrow" && ces?.when(day("2027-01-09")) == "last day" && ces?.when(day("2027-01-07")) == "until " + WorldFeed.Event.day(day("2027-01-09")))
+        ok("days that aren't certain say so", list.first { $0.name == "Fuji Rock Festival" }?.when(now) == "usually late July")
+
+        // Countries and the new year
+        ok("every dot has a country and a clock", WorldPlaces.countries.count == WorldMap.dots.count && WorldPlaces.zones.count == WorldMap.dots.count && !WorldPlaces.countries.contains("") && !WorldPlaces.zones.contains { $0 == nil })
+        ok("country names", WorldPlaces.code("Democratic Republic of the Congo") == "CD" && WorldPlaces.code("Turkey") == "TR" && WorldPlaces.code("Portugal") == "PT" && WorldPlaces.code("Atlantis") == nil && WorldPlaces.all.count > 200)
+        func at(_ s: String) -> (year: Int, dots: [Int], city: String)? { WorldPlaces.newYear(Dates.read(s)!) }
+        let tokyo = at("2026-12-31T15:00:00Z"), york = at("2027-01-01T05:00:00Z")
+        ok("midnight goes around the world", tokyo?.city == "Tokyo" && tokyo?.year == 2027 && york?.city == "New York" && (tokyo?.dots.count ?? 0) > 50 && (york?.dots.count ?? 0) > 1000 && (york?.dots.count ?? 0) < WorldMap.dots.count)
+        ok("on other days it rests", at("2026-12-26T12:00:00Z") == nil && at("2026-12-31T09:00:00Z") == nil && at("2027-01-01T12:30:00Z") == nil)
+        for k in WorldFeed.Kind.allCases { ok("\(k) has a symbol", NSImage(systemSymbolName: k.symbol, accessibilityDescription: nil) != nil) }
+        for g in WorldFeed.Group.allCases { ok("\(g) has a symbol", NSImage(systemSymbolName: g.symbol, accessibilityDescription: nil) != nil) }
+    }
+
     /// Fires, storms and the rest, in the form each source has.
     private static func disasters(_ ok: (String, Bool) -> Void) {
         func json(_ s: String) -> JSON { JSON(try? JSONSerialization.jsonObject(with: Data(s.utf8))) }
@@ -111,6 +178,8 @@ enum ReaderChecks {
         ok("a title can't become code", TaskFeed.quoted("a\"; evil(); \"").contains(#"\""#))
 
         disasters(ok)
+
+        world(ok)
 
         // This Mac's apps
         let ma = MailFeed.read("3\n11\ttrue\t120\tAna\tm1\tHello\tthere\n12\tfalse\t60\tTeo\tm2\tHi\n", now: now)

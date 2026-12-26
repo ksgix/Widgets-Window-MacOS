@@ -285,7 +285,9 @@ final class PlaceFeed: Feed {
 struct WorldMap: View {
     var color = Color.white.opacity(0.22)
 
-    private static let across = 120, down = 46
+    static let across = 120, down = 46
+    /// Where the dots of land are, row by row.
+    static let dots: [Int] = (0..<min(land.count, across * down)).filter { land[$0] }
     private static let land: [Bool] = {
         let d = Data(base64Encoded: "AAACde//+ADAAAAGAAAAAAAGr4D/+AAAAYA/wDAAAAA3u4A/+AAABhH//jAAA/333bw/8AA+ALf////24////x4/AAD+3///////A////QwcAAH/////////B///+DgEAAPf//////84AYH/+D4AACHf/////+DAAAD///+AAFBf/////8DAAAB//7/AABf///////CAAAAf//zAAD////////AAAAAf//8AAA998////8AAAAAf//AAAHi4M////xAAAAAf/+AAAHBX8///8gAAAAAf/+AAAA8Q////8mAAAAAH/8AAAH8A////8YAAAAAH/4AAAH/f////8AAAAAAD8IAAAP/+8///8AAAAAAA4AAAAf//+j//+AAAAAAAcAAAA///fx+fgAAAAAAAdhgAAf//vg8egAAAAAAABwAAA///uAYHCAAAAAAAAQAAA///wAYDBAAAAAAAAN8AAf//+AQAEAAAAAAAAD+AAP//8AAEBAAAAAAAAD/gAAH/8AAIIAAAAAAAAH/gAAH/wAAE6AAAAAAAAH/8AAH/wAACaOAAAAAAAH//AAD/gAAAAD4AAAAAAD//AAD/gAAAEBAAAAAAAD//AAB/gAAAABAAAAAAAB/+AAD/yAAAA5AAAAAAAA/+AAD/kAAAB/gBAAAAAAf+AAD/EAAAH/wAAAAAAAf4AAB/EAAAP/wAAAAAAA/wAAB+AAAAP/4AAAAAAA/gAAA8AAAAP/4AAAAAAA/gAAA8AAAAHH4AAAAAAA+AAAAAAAAAADwAAAAAAA8AAAAAAAAAAAgCAAAAABwAAAAAAAAAAAgGAAAAABwAAAAAAAAAAAAIAAAAABwAAAAAAAAAAAAAAAAAABgAAAAAAAAAAAAAAAAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA") ?? Data()
         return d.flatMap { b in (0..<8).map { b & (0x80 >> $0) != 0 } }
