@@ -559,7 +559,7 @@ private struct DisasterTile: View {
             .onChange(of: g.size) { tall = g.size.height / max(1, g.size.width) }
         }
         // Up close most of the map is outside.
-        .clipShape(Window(x: 10 * u, y: 18 * u, corner: 26 * edge))
+        .clipShape(MapWindow(x: 10 * u, y: 18 * u, corner: 26 * edge))
     }
 
     /// Whether what it covers is large enough here to be seen without its symbol.
@@ -685,7 +685,7 @@ private struct Sun: View {
 }
 
 /// The widget's own outline, from the map inside its margins.
-private struct Window: Shape {
+struct MapWindow: Shape {
     let x: CGFloat, y: CGFloat, corner: CGFloat
     func path(in r: CGRect) -> Path { Path(roundedRect: r.insetBy(dx: -x, dy: -y), cornerRadius: corner, style: .continuous) }
 }
