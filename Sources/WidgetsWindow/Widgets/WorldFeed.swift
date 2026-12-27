@@ -235,8 +235,8 @@ final class WorldFeed: Feed {
             if Calendar.current.component(.year, from: now.addingTimeInterval(32 * 86400)) > year { all += elections((try? await page("\(year + 1)_national_electoral_calendar")) ?? "", year: year + 1) }
             return all
         case .protests: return protests(try await wikidata(protestQuery(now)))
-        case .dated: return dated(try await wikidata(query(now, "P585", from: -1, least: 4)), now)
-        case .spans: return dated(try await wikidata(query(now, "P580", from: -100, least: 5)), now)
+        case .dated: return dated(try await wikidata(dayQuery(now)), now)
+        case .spans: return dated(try await wikidata(spanQuery(now)), now)
         case .fairs:
             let titles = fairs.map(\.article).joined(separator: "|")
             return fairs(try await Web.json(wiki, ["action": "query", "titles": titles, "prop": "revisions", "rvprop": "content", "rvslots": "main", "rvsection": "0", "redirects": "1", "format": "json", "formatversion": "2"], headers: who))
@@ -395,9 +395,17 @@ final class WorldFeed: Feed {
     private nonisolated static func protestQuery(_ now: Date) -> String {
         "SELECT ?e ?eLabel ?s ?coord ?article WHERE { VALUES ?k { wd:Q273120 wd:Q49776 wd:Q124757 wd:Q45382 wd:Q686984 } ?e wdt:P31 ?k ; wdt:P580 ?s ; wikibase:sitelinks ?n . FILTER(?n >= 3 && ?s >= \(stamp(now, -120)) && ?s <= \(stamp(now, 1))) FILTER NOT EXISTS { ?e wdt:P582 ?x } OPTIONAL { ?e wdt:P625 ?a } OPTIONAL { ?e wdt:P17/wdt:P36/wdt:P625 ?b } BIND(COALESCE(?a, ?b) AS ?coord) OPTIONAL { ?article schema:about ?e ; schema:isPartOf <https://en.wikipedia.org/> } SERVICE wikibase:label { bd:serviceParam wikibase:language \"en\" } } LIMIT 60"
     }
-    /// Whatever has an exact day in the coming weeks and is known in a few languages.
-    private nonisolated static func query(_ now: Date, _ property: String, from: Double, least: Int) -> String {
-        "SELECT ?e ?eLabel ?s ?f ?n ?coord ?kindLabel ?sport ?article WHERE { { SELECT DISTINCT ?e ?s ?n WHERE { ?e p:\(property)/psv:\(property) [ wikibase:timeValue ?s ; wikibase:timePrecision 11 ] . hint:Prior hint:rangeSafe true . FILTER(?s >= \(stamp(now, from)) && ?s < \(stamp(now, 33))) ?e wikibase:sitelinks ?n . FILTER(?n >= \(least)) } LIMIT 300 } OPTIONAL { ?e wdt:P582 ?f } OPTIONAL { ?e wdt:P276/wdt:P625 ?a } OPTIONAL { ?e wdt:P17/wdt:P36/wdt:P625 ?b } BIND(COALESCE(?a, ?b) AS ?coord) FILTER(BOUND(?coord)) OPTIONAL { ?e wdt:P31 ?kind } OPTIONAL { ?e wdt:P641 ?sport } OPTIONAL { ?article schema:about ?e ; schema:isPartOf <https://en.wikipedia.org/> } SERVICE wikibase:label { bd:serviceParam wikibase:language \"en\" } }"
+    /// What's known of some events: place, kind, sport, article.
+    private nonisolated static func about(_ found: String) -> String {
+        "SELECT ?e ?eLabel ?s ?f ?n ?coord ?kindLabel ?sport ?article WHERE { { SELECT DISTINCT ?e ?s ?f ?n WHERE { \(found) } LIMIT 300 } OPTIONAL { ?e wdt:P276/wdt:P625 ?a } OPTIONAL { ?e wdt:P17/wdt:P36/wdt:P625 ?b } BIND(COALESCE(?a, ?b) AS ?coord) FILTER(BOUND(?coord)) OPTIONAL { ?e wdt:P31 ?kind } OPTIONAL { ?e wdt:P641 ?sport } OPTIONAL { ?article schema:about ?e ; schema:isPartOf <https://en.wikipedia.org/> } SERVICE wikibase:label { bd:serviceParam wikibase:language \"en\" } }"
+    }
+    /// One day in the coming weeks, known in a few languages. Precision 11 is a day: "sometime in 2027" is written as January 1.
+    nonisolated static func dayQuery(_ now: Date) -> String {
+        about("?e wdt:P585 ?s . hint:Prior hint:rangeSafe true . FILTER(?s >= \(stamp(now, -1)) && ?s < \(stamp(now, 33))) ?e wikibase:sitelinks ?n . FILTER(?n >= 4) FILTER EXISTS { ?e p:P585/psv:P585/wikibase:timePrecision 11 }")
+    }
+    /// From one day to another. Looking for what ends soon is twenty times as fast as looking for what began.
+    nonisolated static func spanQuery(_ now: Date) -> String {
+        about("?e wdt:P582 ?f . hint:Prior hint:rangeSafe true . FILTER(?f >= \(stamp(now, -1)) && ?f < \(stamp(now, 105))) ?e wikibase:sitelinks ?n . FILTER(?n >= 4) ?e p:P580/psv:P580 [ wikibase:timeValue ?s ; wikibase:timePrecision 11 ] . FILTER(?s > \(stamp(now, -107)) && ?s < \(stamp(now, 33))) FILTER EXISTS { ?e p:P582/psv:P582/wikibase:timePrecision 11 }")
     }
 
     /// "Point(26.5 58.1)"
