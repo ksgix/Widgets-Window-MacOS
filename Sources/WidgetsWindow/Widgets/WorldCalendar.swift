@@ -149,7 +149,7 @@ struct WorldCalendar {
             ("Quadrantid meteors", (1, 3), (1, 4), 52.0, 20.0), ("Lyrid meteors", (4, 21), (4, 22), 45, -100), ("Eta Aquariid meteors", (5, 5), (5, 6), -25, 133), ("Perseid meteors", (8, 12), (8, 13), 45, 5), ("Orionid meteors", (10, 20), (10, 21), 35, -110), ("Leonid meteors", (11, 17), (11, 18), 40, 100), ("Geminid meteors", (12, 13), (12, 14), 35, -20),
         ]
         for (name, a, b, lat, lon) in showers {
-            add(.sky, name, lat, lon, 1, (name.components(separatedBy: " ").first ?? "") + "s", days: fixed(a.0, a.1, b.0, b.1))
+            add(.sky, name, lat, lon, 1, name.replacingOccurrences(of: " meteors", with: "s"), days: fixed(a.0, a.1, b.0, b.1))
         }
         return all
     }
