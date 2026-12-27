@@ -12,28 +12,31 @@ Disasters shows what goes wrong. This one shows what else happens: wars and elec
 - An event lights up its country. A holiday lights up every country that has it. While a new year goes around the world, midnight sweeps over the map.
 - A click flies there, with two or three lines from Wikipedia. An eclipse shows its path.
 - Wars are calm: muted, still, never first.
-- Days that aren't confirmed say "usually late August", and never count as today.
+- A day that's only roughly known says "around", and never counts as today.
 
 ## Non-goals
 
 - Front lines, single concerts, local events.
 - Tech conferences: the open list has cities, not places on a map.
 
-## Sources, none of which needs an account
+## Sources, none of which needs an account or upkeep
+
+There's no list of dates to keep up. A day is live, or it's worked out.
 
 | Kind | From | Asked |
 |---|---|---|
-| Festivals, religious days, awards, fairs, summits, most competitions, eclipses, meteors | `docs/world-events.json` in this repository, with a copy in the app | Twice a day |
+| Festivals, big races, religious days, meteors, Davos and a few more | `WorldCalendar`: rules for any year | Worked out |
+| Eclipses until 2039 | NASA's paths, in the app | They never change |
 | Wars | Wikipedia's list of ongoing armed conflicts, its two upper tables | Once a day |
 | Elections | Wikipedia's national electoral calendar | Once a day |
-| Protests, other championships | Wikidata | Twice a day |
+| Championships, awards, summits, expos | Wikidata, whatever has an exact day in the coming weeks | Once a day |
+| Protests | Wikidata | Twice a day |
+| Some fairs, such as CES | The "next event" on their Wikipedia page, shown as "around" | Once a day |
+| Formula 1 | Jolpica | Once a day |
 | Holidays of the coming week | Nager.Date | Twice a day |
 | Outbreaks | World Health Organization | Twice a day, if turned on |
 | Launches | The Space Devs | Every three hours |
 
+A rule is only in when it gave the real days in every past year it was tried on. Navaratri was wrong in 3 of 13 years, and London and Berlin's marathons, Primavera Sound and Sziget have no rule, so they're out unless a live source has them.
+
 Wikidata wasn't used for wars: it has many that ended years ago as ongoing.
-
-## The list
-
-Each row: kind, name, latitude, longitude, first day, last day, what to say when the days aren't confirmed, Wikipedia article, size 1 to 3. A `*` instead of a year is every year.
-Changing the file on `main` changes it for everyone within a day. `scripts/pack-world-events.py` puts it into the app before a release.

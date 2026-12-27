@@ -1,5 +1,5 @@
 // What happens in the world: wars, elections, holidays, festivals, championships, launches and more.
-// Yearly events come from a list in the app's repository, the rest from open services.
+// Days with a rule are worked out (see WorldCalendar). Everything else comes from open services.
 import Foundation
 import SwiftUI
 
@@ -151,16 +151,17 @@ final class WorldFeed: Feed {
     }
 
     enum Part: CaseIterable {
-        case list, wars, elections, protests, sports, holidays, outbreaks, launches
+        case calendar, wars, elections, protests, dated, spans, fairs, racing, holidays, outbreaks, launches
         /// Seconds until it's worth asking again.
-        var age: Double { self == .launches ? 3 * 3600 : self == .wars || self == .elections ? 24 * 3600 : 12 * 3600 }
+        var age: Double { self == .launches ? 3 * 3600 : [.calendar, .protests, .holidays, .outbreaks].contains(self) ? 12 * 3600 : 24 * 3600 }
         var kind: Kind? {
             switch self {
-            case .list: nil
+            case .calendar, .dated: nil
             case .wars: .wars
             case .elections: .elections
             case .protests: .protests
-            case .sports: .competitions
+            case .spans, .racing: .competitions
+            case .fairs: .fairs
             case .holidays: .holidays
             case .outbreaks: .outbreaks
             case .launches: .launches
@@ -176,9 +177,10 @@ final class WorldFeed: Feed {
     override var every: Double { 1800 }
 
     override func load() async throws {
-        // The app's own copy first: it's there at once.
-        if parts[.list] == nil {
-            parts[.list] = await Task.detached(priority: .userInitiated) { Self.list(Self.own, now: Date()) }.value
+        // What's worked out is there at once.
+        if parts[.calendar] == nil {
+            parts[.calendar] = await Task.detached(priority: .userInitiated) { WorldCalendar().events(Date()) }.value
+            asked[.calendar] = Date()
             show()
             // And straight on to the rest, while this is on screen.
             reload()
@@ -209,7 +211,7 @@ final class WorldFeed: Feed {
     override func forget() { super.forget(); parts = [:]; asked = [:]; events = []; missing = []; told = [:] }
 
     /// Who's asking, as Wikimedia wants to know.
-    private nonisolated static var who: [String: String] { ["User-Agent": "WidgetsWindow/2.2 (https://github.com/ksgix/Widgets-Window-MacOS)"] }
+    private nonisolated static var who: [String: String] { ["User-Agent": "WidgetsWindow/2.3 (https://github.com/ksgix/Widgets-Window-MacOS)"] }
     private nonisolated static let wiki = "https://en.wikipedia.org/w/api.php"
 
     private nonisolated static func page(_ name: String) async throws -> String {
@@ -223,11 +225,7 @@ final class WorldFeed: Feed {
     private nonisolated static func fetch(_ p: Part, _ now: Date) async throws -> [Event] {
         let year = Calendar.current.component(.year, from: now)
         switch p {
-        case .list:
-            let all = list(try await Web.data("https://raw.githubusercontent.com/ksgix/Widgets-Window-MacOS/main/docs/world-events.json"), now: now)
-            // A broken file never takes the place of the app's own.
-            guard all.count > 40 else { throw URLError(.cannotParseResponse) }
-            return all
+        case .calendar: return WorldCalendar().events(now)
         case .wars:
             let all = wars(try await page("List_of_ongoing_armed_conflicts"))
             guard !all.isEmpty else { throw URLError(.cannotParseResponse) }
@@ -237,7 +235,15 @@ final class WorldFeed: Feed {
             if Calendar.current.component(.year, from: now.addingTimeInterval(32 * 86400)) > year { all += elections((try? await page("\(year + 1)_national_electoral_calendar")) ?? "", year: year + 1) }
             return all
         case .protests: return protests(try await wikidata(protestQuery(now)))
-        case .sports: return sports(try await wikidata(sportQuery(now)))
+        case .dated: return dated(try await wikidata(query(now, "P585", from: -1, least: 4)), now)
+        case .spans: return dated(try await wikidata(query(now, "P580", from: -100, least: 5)), now)
+        case .fairs:
+            let titles = fairs.map(\.article).joined(separator: "|")
+            return fairs(try await Web.json(wiki, ["action": "query", "titles": titles, "prop": "revisions", "rvprop": "content", "rvslots": "main", "rvsection": "0", "redirects": "1", "format": "json", "formatversion": "2"], headers: who))
+        case .racing:
+            var all = racing(try await Web.json("https://api.jolpi.ca/ergast/f1/\(year).json"))
+            if Calendar.current.component(.month, from: now) == 12 { all += racing((try? await Web.json("https://api.jolpi.ca/ergast/f1/\(year + 1).json")) ?? JSON(nil)) }
+            return all
         case .holidays: return holidays(try await Web.json("https://date.nager.at/api/v3/NextPublicHolidaysWorldwide"), home: Locale.current.region?.identifier)
         case .outbreaks: return outbreaks(try await Web.json("https://www.who.int/api/news/diseaseoutbreaknews", ["$top": "20", "$orderby": "PublicationDate desc", "$select": "Id,Title,PublicationDate,ItemDefaultUrl"]), now: now)
         case .launches: return launches(try await Web.json("https://ll.thespacedevs.com/2.3.0/launches/upcoming/", ["limit": "15", "mode": "normal"]))
@@ -259,11 +265,13 @@ final class WorldFeed: Feed {
     // MARK: Choosing
 
     nonisolated static func together(_ parts: [Part: [Event]]) -> [Event] {
-        let own = parts[.list] ?? []
-        // A championship that's in the list already.
-        let live = (parts[.sports] ?? []).filter { s in !own.contains { $0.kind == .competitions && abs($0.from.timeIntervalSince(s.from)) < 90000 && abs($0.lat - s.lat) < 6 && abs($0.lon - s.lon) < 9 } }
-        var all = own + live
-        for p in Part.allCases where p != .list && p != .sports { all += parts[p] ?? [] }
+        var all = parts[.calendar] ?? []
+        // Two sources can know the same event: the first one counts.
+        for p in Part.allCases where p != .calendar {
+            all += (parts[p] ?? []).filter { e in
+                !all.contains { $0.id == e.id || $0.kind == e.kind && ![.wars, .protests, .elections, .holidays, .outbreaks, .launches].contains(e.kind) && abs($0.from.timeIntervalSince(e.from)) < 90000 && abs($0.lat - e.lat) < 6 && abs($0.lon - e.lon) < 9 }
+            }
+        }
         return all
     }
 
@@ -293,28 +301,6 @@ final class WorldFeed: Feed {
     }
 
     // MARK: Reading
-
-    nonisolated static var own: Data { Data(base64Encoded: listData).flatMap { try? ($0 as NSData).decompressed(using: .zlib) as Data } ?? Data() }
-
-    /// The yearly events. A star stands for every year.
-    nonisolated static func list(_ d: Data, now: Date) -> [Event] {
-        let j = JSON(try? JSONSerialization.jsonObject(with: d)), c = Calendar.current, year = c.component(.year, from: now)
-        func day(_ s: String, _ y: Int) -> Date? {
-            let p = s.split(separator: "-").map(String.init)
-            guard p.count == 3, let m = Int(p[1]), let d = Int(p[2]), (1...12).contains(m), (1...31).contains(d), let y = p[0] == "*" ? y : Int(p[0]) else { return nil }
-            return c.date(from: DateComponents(year: y, month: m, day: d))
-        }
-        return j["events"].list.compactMap { r in
-            guard let kind = r[0].string.flatMap(Kind.init(rawValue:)), let name = r[1].string, let lat = r[2].number, let lon = r[3].number, abs(lat) <= 90, abs(lon) <= 180, let a = r[4].string, let b = r[5].string else { return nil }
-            var y = year
-            if a.hasPrefix("*"), let last = day(b, year), last.addingTimeInterval(86400) <= now { y += 1 }
-            guard let from = day(a, y), let last = day(b, y), last >= from, let to = c.date(byAdding: .day, value: 1, to: last) else { return nil }
-            var e = Event(id: "\(kind.rawValue) \(name) \(a)", kind: kind, name: name, from: from, to: to, about: r[6].string ?? "", lat: lat, lon: lon, size: min(3, max(1, r[8].int ?? 1)), article: r[7].string ?? "")
-            let ring: [Atlas.Spot] = kind == .sky ? j["eclipses"][a].list.compactMap { p in p[0].number.flatMap { x in p[1].number.map { Atlas.Spot(lon: x, lat: $0) } } } : []
-            if let first = ring.first, ring.count > 3 { e.shape = DisasterFeed.Shape(areas: [.init(rings: [Atlas.Line(ring + [first])], label: "")]) }
-            return e
-        }
-    }
 
     /// Wikipedia's text without notes, and links as (article, words).
     private nonisolated static func plain(_ s: String) -> String {
@@ -346,9 +332,13 @@ final class WorldFeed: Feed {
                     if let code = WorldPlaces.code(country) { flags.append((country, code)) }
                     rest = rest[r.upperBound...]
                 }
-                // Of all the countries it touches, the one its names mention first.
+                // Of all the countries it touches, the one its own name mentions, or the names below it.
                 let names = row.components(separatedBy: "\n").filter { $0.hasPrefix("*") }.joined(separator: " ")
-                let main = flags.compactMap { f in names.range(of: String(f.0.prefix(max(4, f.0.count - 2)))).map { (names.distance(from: names.startIndex, to: $0.lowerBound), f.1) } }.min { $0.0 < $1.0 }?.1 ?? flags.first?.1
+                func earliest(_ text: String) -> String? {
+                    // "Ukrai" is in Ukrainian and "Russi" isn't in Russo-Ukrainian: that war is in Ukraine.
+                    flags.compactMap { f in text.range(of: String(f.0.prefix(max(5, f.0.count - 2)))).map { (text.distance(from: text.startIndex, to: $0.lowerBound), f.1) } }.min { $0.0 < $1.0 }?.1
+                }
+                let main = earliest(first) ?? earliest(names) ?? flags.first?.1
                 guard !name.isEmpty, let main, let at = WorldPlaces.all[main], let year = Int(row[start]), let from = Calendar.current.date(from: DateComponents(year: year, month: 1, day: 1)) else { continue }
                 all.append(Event(id: "war " + link.article, kind: .wars, name: name.prefix(1).uppercased() + name.dropFirst(), detail: size == 3 ? "10,000 or more deaths this year or last" : "1,000 or more deaths this year or last", from: from, to: .distantFuture, lat: at.lat, lon: at.lon, size: size, article: link.article, lit: [main]))
             }
@@ -392,6 +382,8 @@ final class WorldFeed: Feed {
             by[name] = one
         }
         return by.values.compactMap { h in
+            // New Year's Eve is everyone's, and a day off in lieu isn't Christmas.
+            guard h.name != "New Year's Eve", h.codes.count > 3 || !["Christmas Day", "Boxing Day", "New Year's Day"].contains(h.name) else { return nil }
             let main = home.flatMap { h.codes.contains($0) ? $0 : nil } ?? h.codes.max { (WorldPlaces.count[$0] ?? 0, $1) < (WorldPlaces.count[$1] ?? 0, $0) }
             guard let main, let at = WorldPlaces.all[main] else { return nil }
             return Event(id: "holiday " + h.name, kind: .holidays, name: h.name, detail: h.codes.count == 1 ? WorldPlaces.name(main) : "in \(h.codes.count) countries", from: h.day, to: h.day.addingTimeInterval(86400), lat: at.lat, lon: at.lon,
@@ -403,8 +395,9 @@ final class WorldFeed: Feed {
     private nonisolated static func protestQuery(_ now: Date) -> String {
         "SELECT ?e ?eLabel ?s ?coord ?article WHERE { VALUES ?k { wd:Q273120 wd:Q49776 wd:Q124757 wd:Q45382 wd:Q686984 } ?e wdt:P31 ?k ; wdt:P580 ?s ; wikibase:sitelinks ?n . FILTER(?n >= 3 && ?s >= \(stamp(now, -120)) && ?s <= \(stamp(now, 1))) FILTER NOT EXISTS { ?e wdt:P582 ?x } OPTIONAL { ?e wdt:P625 ?a } OPTIONAL { ?e wdt:P17/wdt:P36/wdt:P625 ?b } BIND(COALESCE(?a, ?b) AS ?coord) OPTIONAL { ?article schema:about ?e ; schema:isPartOf <https://en.wikipedia.org/> } SERVICE wikibase:label { bd:serviceParam wikibase:language \"en\" } } LIMIT 60"
     }
-    private nonisolated static func sportQuery(_ now: Date) -> String {
-        "SELECT ?e ?eLabel ?s ?f ?coord ?n ?article WHERE { { SELECT DISTINCT ?e ?s ?f ?n WHERE { ?e wdt:P582 ?f . hint:Prior hint:rangeSafe true . FILTER(?f >= \(stamp(now, -1)) && ?f <= \(stamp(now, 60))) ?e wdt:P580 ?s ; wikibase:sitelinks ?n . FILTER(?n >= 5 && ?s >= \(stamp(now, -40))) ?e wdt:P641 ?sport . } LIMIT 80 } OPTIONAL { ?e wdt:P276/wdt:P625 ?a } OPTIONAL { ?e wdt:P17/wdt:P36/wdt:P625 ?b } BIND(COALESCE(?a, ?b) AS ?coord) OPTIONAL { ?article schema:about ?e ; schema:isPartOf <https://en.wikipedia.org/> } SERVICE wikibase:label { bd:serviceParam wikibase:language \"en\" } }"
+    /// Whatever has an exact day in the coming weeks and is known in a few languages.
+    private nonisolated static func query(_ now: Date, _ property: String, from: Double, least: Int) -> String {
+        "SELECT ?e ?eLabel ?s ?f ?n ?coord ?kindLabel ?sport ?article WHERE { { SELECT DISTINCT ?e ?s ?n WHERE { ?e p:\(property)/psv:\(property) [ wikibase:timeValue ?s ; wikibase:timePrecision 11 ] . hint:Prior hint:rangeSafe true . FILTER(?s >= \(stamp(now, from)) && ?s < \(stamp(now, 33))) ?e wikibase:sitelinks ?n . FILTER(?n >= \(least)) } LIMIT 300 } OPTIONAL { ?e wdt:P582 ?f } OPTIONAL { ?e wdt:P276/wdt:P625 ?a } OPTIONAL { ?e wdt:P17/wdt:P36/wdt:P625 ?b } BIND(COALESCE(?a, ?b) AS ?coord) FILTER(BOUND(?coord)) OPTIONAL { ?e wdt:P31 ?kind } OPTIONAL { ?e wdt:P641 ?sport } OPTIONAL { ?article schema:about ?e ; schema:isPartOf <https://en.wikipedia.org/> } SERVICE wikibase:label { bd:serviceParam wikibase:language \"en\" } }"
     }
 
     /// "Point(26.5 58.1)"
@@ -424,13 +417,83 @@ final class WorldFeed: Feed {
         }
     }
 
-    nonisolated static func sports(_ rows: [JSON]) -> [Event] {
-        var had: Set<String> = []
-        return rows.compactMap { b in
-            guard let id = b["e"]["value"].string, let name = b["eLabel"]["value"].string, name.range(of: "^Q[0-9]+$", options: .regularExpression) == nil, let from = date(b["s"]), let last = date(b["f"]), last >= from, let at = point(b["coord"]), had.insert(id).inserted else { return nil }
-            return Event(id: id, kind: .competitions, name: name, from: from, to: last.addingTimeInterval(86400), lat: at.lat, lon: at.lon, size: (b["n"]["value"].int ?? 0) >= 9 ? 2 : 1, article: article(b), link: id)
+    /// Which kind something is, from what Wikidata calls it. Nil for all that doesn't belong here, such as series and seasons.
+    nonisolated static func kind(_ words: String, sport: Bool) -> Kind? {
+        let w = words.lowercased()
+        func has(_ any: String...) -> Bool { any.contains { w.contains($0) } }
+        if has("award", "ceremony", "film festival", "song contest") { return .awards }
+        if has("election", "referendum", "television", "animation", "legislative", "war", "conflict", "offensive", "military", "protest", "crisis", "riot", "draft") { return nil }
+        if has("summit", "climate change conference", "g20", "g7") { return .summits }
+        if sport || has("championship", "tournament", "sports competition", "olympic", "multi-sport", "grand tour", "cup") { return .competitions }
+        if has("festival", "carnival", "parade") { return .festivals }
+        if has("exhibition", "expo", "world's fair", "trade fair", "convention") { return .fairs }
+        return nil
+    }
+
+    nonisolated static func dated(_ rows: [JSON], _ now: Date) -> [Event] {
+        var by: [String: (row: JSON, words: [String], sport: Bool)] = [:], order: [String] = []
+        for b in rows {
+            guard let id = b["e"]["value"].string else { continue }
+            if by[id] == nil { by[id] = (b, [], false); order.append(id) }
+            by[id]?.words.append(b["kindLabel"]["value"].string ?? "")
+            if b["sport"].exists { by[id]?.sport = true }
+        }
+        return order.compactMap { id in
+            guard let x = by[id], let name = x.row["eLabel"]["value"].string, name.range(of: "^Q[0-9]+$", options: .regularExpression) == nil, let kind = kind(x.words.joined(separator: " "), sport: x.sport),
+                  let from = date(x.row["s"]), let at = point(x.row["coord"]) else { return nil }
+            let last = date(x.row["f"]) ?? from
+            // A league that plays for half a year isn't an event. A world cup is, and Wikidata calls both a season.
+            guard last >= from, last.addingTimeInterval(86400) > now, kind == .fairs || last.timeIntervalSince(from) < 60 * 86400 else { return nil }
+            let n = x.row["n"]["value"].int ?? 0
+            return Event(id: id, kind: kind, name: name, from: from, to: last.addingTimeInterval(86400), lat: at.lat, lon: at.lon, size: n >= 15 ? 3 : n >= 8 ? 2 : 1, article: article(x.row), link: id)
         }
     }
+
+    /// Fairs whose Wikipedia page says when the next one is. Often it's the day the doors open for the press, so it's "around".
+    nonisolated static let fairs: [(article: String, name: String, lat: Double, lon: Double, size: Int)] = [
+        ("Consumer Electronics Show", "CES", 36.13, -115.15, 3), ("Gamescom", "Gamescom", 50.95, 6.98, 2), ("Computex", "Computex", 25.06, 121.62, 1), ("South by Southwest", "South by Southwest", 30.26, -97.74, 2),
+        ("Game Developers Conference", "Game Developers Conference", 37.78, -122.4, 1), ("IFA Berlin", "IFA Berlin", 52.51, 13.28, 1), ("Web Summit", "Web Summit", 38.77, -9.09, 1), ("Tokyo Game Show", "Tokyo Game Show", 35.65, 140.03, 2),
+        ("Paris Air Show", "Paris Air Show", 48.96, 2.43, 1), ("Dubai Airshow", "Dubai Airshow", 24.9, 55.17, 1), ("Auto Shanghai", "Auto Shanghai", 31.19, 121.3, 1), ("Paris Fashion Week", "Paris Fashion Week", 48.86, 2.33, 2),
+        ("New York Fashion Week", "New York Fashion Week", 40.75, -74, 1), ("Milan Fashion Week", "Milan Fashion Week", 45.47, 9.19, 1),
+    ]
+    nonisolated static func fairs(_ j: JSON) -> [Event] {
+        var names: [String: String] = [:]
+        for r in j["query"]["redirects"].list { if let a = r["from"].string, let b = r["to"].string { names[b] = a } }
+        return j["query"]["pages"].list.compactMap { p in
+            guard let title = p["title"].string, let f = fairs.first(where: { $0.article == title || $0.article == names[title] }), let text = p["revisions"][0]["slots"]["main"]["content"].string,
+                  let line = plain(text).components(separatedBy: "\n").first(where: { $0.range(of: "^\\s*\\|\\s*next_event\\s*=", options: .regularExpression) != nil }), let from = firstDay(line) else { return nil }
+            return Event(id: "fair " + f.name, kind: .fairs, name: f.name, from: from, to: from.addingTimeInterval(5 * 86400), about: "from around " + Event.day(from), lat: f.lat, lon: f.lon, size: f.size, article: f.article)
+        }
+    }
+
+    /// "{{Start date and age|df=y|2027|8|23}}", "June 1 to 4, 2027" or "1 March – 4 March 2027". Nothing without a day.
+    nonisolated static func firstDay(_ s: String) -> Date? {
+        func made(_ y: Int?, _ m: Int?, _ d: Int?) -> Date? {
+            guard let y, let m, let d, (2020...2100).contains(y), (1...12).contains(m), (1...31).contains(d) else { return nil }
+            return Calendar.current.date(from: DateComponents(year: y, month: m, day: d))
+        }
+        if let r = s.range(of: "20[0-9]{2}\\|0?[0-9]{1,2}\\|0?[0-9]{1,2}", options: .regularExpression) {
+            let n = s[r].split(separator: "|").map { Int($0) }
+            return made(n[0], n[1], n[2])
+        }
+        let months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"], low = s.lowercased()
+        guard let y = low.range(of: "20[0-9]{2}", options: .regularExpression) else { return nil }
+        let found = months.enumerated().compactMap { i, m in low.range(of: "\\b" + m + "\\b", options: .regularExpression).map { (at: $0, month: i + 1) } }.min { $0.at.lowerBound < $1.at.lowerBound }
+        guard let found else { return nil }
+        // "1 March" or "March 1"
+        let before = low[..<found.at.lowerBound].range(of: "[0-9]{1,2}(?=[^0-9=|]*$)", options: .regularExpression).map { String(low[$0]) }
+        let after = low[found.at.upperBound...].range(of: "^ *[0-9]{1,2}(?![0-9])", options: .regularExpression).map { low[$0].trimmingCharacters(in: .whitespaces) }
+        return made(Int(low[y]), found.month, (before ?? after).flatMap { Int($0) })
+    }
+
+    nonisolated static func racing(_ j: JSON) -> [Event] {
+        j["MRData"]["RaceTable"]["Races"].list.compactMap { r in
+            guard let name = r["raceName"].string, let day = r["date"].string.flatMap(Dates.read), let lat = r["Circuit"]["Location"]["lat"].number, let lon = r["Circuit"]["Location"]["long"].number else { return nil }
+            let from = Calendar.current.date(byAdding: .day, value: -2, to: day) ?? day
+            return Event(id: "f1 \(name) \(Dates.day(day))", kind: .competitions, name: name, detail: "Formula 1", from: from, to: day.addingTimeInterval(86400), lat: lat, lon: lon, size: 2, article: name)
+        }
+    }
+
     private nonisolated static func article(_ b: JSON) -> String {
         (b["article"]["value"].string?.components(separatedBy: "/wiki/").last?.removingPercentEncoding ?? "").replacingOccurrences(of: "_", with: " ")
     }

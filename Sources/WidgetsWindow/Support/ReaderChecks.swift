@@ -11,15 +11,68 @@ enum ReaderChecks {
         func day(_ s: String) -> Date { Dates.read(s)! }
         let now = day("2026-12-26").addingTimeInterval(12 * 3600), all = Set(WorldFeed.Kind.allCases)
 
-        // The app's own list
-        let list = WorldFeed.list(WorldFeed.own, now: now)
-        ok("the yearly events unpack", list.count == 158 && Set(list.map(\.id)).count == 158)
-        let burning = list.first { $0.name == "Burning Man" }
-        ok("Burning Man", burning?.from == day("2027-08-29") && burning?.to == day("2027-09-07") && burning?.kind == .festivals && burning?.about == "")
-        ok("a star is every year", list.first { $0.name == "San Fermín" }?.from == day("2027-07-06") && list.first { $0.name == "New Year's Eve" }?.from == day("2026-12-31"))
-        ok("an eclipse has its path", list.filter { $0.shape != nil }.count == 2)
-        ok("a broken list is no list", WorldFeed.list(Data("{".utf8), now: now).isEmpty && WorldFeed.list(Data(#"{"events":[["festivals","x",99,0,"2027-01-01","2027-01-01","","",1],["nothing","x",9,0,"2027-01-01","2027-01-01","","",1],["sky"]]}"#.utf8), now: now).isEmpty)
-        if let d = FileManager.default.contents(atPath: "docs/world-events.json") { ok("the list on GitHub can be read", WorldFeed.list(d, now: now).count > 40) }
+        // Days that are worked out, against the real ones
+        let cal = WorldCalendar(), rules = Dictionary(cal.rules.map { ($0.name, $0) }) { a, _ in a }
+        let real: [(String, String)] = [
+            ("Burning Man", "2022 0828-0905;2023 0827-0904;2024 0825-0902;2025 0824-0901;2026 0830-0907;2027 0829-0906"),
+            ("Oktoberfest", "2022 0917-1003;2023 0916-1003;2024 0921-1006;2025 0920-1005;2026 0919-1004;2027 0918-1003"),
+            ("La Tomatina", "2022 0831;2023 0830;2024 0828;2025 0827;2026 0826"),
+            ("Rio Carnival", "2023 0217-0222;2024 0209-0214;2025 0228-0305;2026 0213-0218"),
+            ("Mardi Gras", "2022 0301;2023 0221;2024 0213;2025 0304;2026 0217;2027 0209"),
+            ("Coachella", "2016 0415-0424;2017 0414-0423;2018 0413-0422;2019 0412-0421;2022 0415-0424;2023 0414-0423;2024 0412-0421;2025 0411-0420;2026 0410-0419;2027 0409-0418"),
+            ("Tomorrowland", "2023 0721-0730;2024 0719-0728;2025 0718-0727;2026 0717-0726"),
+            ("Roskilde Festival", "2022 0625-0702;2023 0624-0701;2024 0629-0706;2025 0628-0705;2026 0627-0704;2027 0626-0703"),
+            ("Fuji Rock Festival", "2022 0729-0731;2023 0728-0730;2024 0726-0728;2025 0725-0727;2026 0724-0726"),
+            ("Edinburgh Festival Fringe", "2022 0805-0829;2023 0804-0828;2024 0802-0826;2025 0801-0825;2026 0807-0831;2027 0806-0830"),
+            ("Up Helly Aa", "2023 0131;2024 0130;2025 0128;2026 0127;2027 0126"),
+            ("Albuquerque Balloon Fiesta", "2022 1001-1009;2023 1007-1015;2024 1005-1013;2025 1004-1012;2026 1003-1011"),
+            ("Montreux Jazz Festival", "2022 0701-0716;2023 0630-0715;2024 0705-0720;2025 0704-0719;2026 0703-0718;2027 0702-0717"),
+            ("Boston Marathon", "2022 0418;2023 0417;2024 0415;2025 0421;2026 0420"),
+            ("Chicago Marathon", "2022 1009;2023 1008;2024 1013;2025 1012;2026 1011;2027 1010"),
+            ("New York City Marathon", "2022 1106;2023 1105;2024 1103;2025 1102;2026 1101"),
+            ("Tokyo Marathon", "2023 0305;2024 0303;2025 0302;2026 0301;2027 0307"),
+            ("Kentucky Derby", "2022 0507;2023 0506;2024 0504;2025 0503;2026 0502"),
+            ("Indianapolis 500", "2022 0529;2023 0528;2024 0526;2025 0525;2026 0524;2027 0530"),
+            ("Super Bowl", "2022 0213;2023 0212;2024 0211;2025 0209;2026 0208;2027 0214"),
+            ("Masters Tournament", "2022 0407-0410;2023 0406-0409;2024 0411-0414;2025 0410-0413;2026 0409-0412;2027 0408-0411"),
+            ("Wimbledon", "2022 0627-0710;2023 0703-0716;2024 0701-0714;2025 0630-0713;2026 0629-0712;2027 0628-0711"),
+            ("French Open", "2022 0522-0605;2023 0528-0611;2024 0526-0609;2025 0525-0608;2026 0524-0607;2027 0523-0606"),
+            ("US Open", "2025 0824-0907;2026 0830-0913;2027 0829-0912"),
+            ("Australian Open", "2024 0114-0128;2025 0112-0126;2026 0118-0201;2027 0117-0131"),
+            ("World Economic Forum", "2023 0116-0120;2024 0115-0119;2025 0120-0124;2026 0119-0123;2027 0118-0122"),
+            ("Munich Security Conference", "2022 0218-0220;2023 0217-0219;2024 0216-0218;2025 0214-0216;2026 0213-0215;2027 0212-0214"),
+            ("UN General Assembly debate opens", "2021 0921;2022 0920;2023 0919;2024 0924;2025 0923;2026 0922"),
+            ("San Diego Comic-Con", "2022 0721-0724;2023 0720-0723;2024 0725-0728;2025 0724-0727;2026 0723-0726;2027 0722-0725"),
+            ("Diwali", "2015 1111;2016 1030;2017 1019;2018 1107;2019 1027;2020 1114;2021 1104;2022 1024;2023 1112;2024 1031;2025 1020;2026 1108;2027 1029"),
+            ("Holi", "2015 0306;2016 0324;2017 0313;2018 0302;2019 0321;2020 0310;2021 0329;2022 0318;2023 0308;2024 0325;2025 0314;2026 0304;2027 0322"),
+            ("Easter", "2024 0331;2025 0420;2026 0405;2027 0328"),
+            ("Orthodox Easter", "2024 0505;2025 0420;2026 0412;2027 0502"),
+            ("Passover", "2027 0422-0428"),
+            ("Rosh Hashanah", "2027 1002-1003"),
+            ("Yom Kippur", "2027 1011"),
+            ("Lunar New Year", "2024 0210;2025 0129;2026 0217;2027 0206"),
+            ("Ramadan", "2027 0208-0308"),
+            ("Eid al-Fitr", "2027 0309-0311"),
+            ("Eid al-Adha", "2027 0516-0519"),
+        ]
+        for (name, years) in real {
+            var wrong: [String] = []
+            for y in years.components(separatedBy: ";") {
+                let p = y.components(separatedBy: " "), year = Int(p[0])!, two = p[1].components(separatedBy: "-").map { d in cal.day(year, Int(d.prefix(2))!, Int(d.suffix(2))!) }
+                let made = rules[name]?.days(year) ?? [], end = Calendar.current.date(byAdding: .day, value: 1, to: two[two.count - 1])!
+                if made.count != 1 || made[0].from != two[0] || made[0].to != end { wrong.append("\(y) is \(made.map { "\($0.from) to \($0.to)" })") }
+            }
+            ok("\(name) on the real days: \(wrong.joined(separator: ", "))", wrong.isEmpty)
+        }
+        // On and on: something of every rule in any year, and always in the right one
+        for year in [2028, 2031, 2040, 2055] {
+            for r in cal.rules { let d = r.days(year); ok("\(r.name) in \(year)", (1...2).contains(d.count) && d.allSatisfy { $0.to > $0.from && Calendar.current.component(.year, from: $0.from) == year }) }
+        }
+        let list = cal.events(now), later = cal.events(day("2034-06-01"))
+        ok("it goes on after 2027", later.count > 80 && later.contains { $0.name == "Burning Man" && $0.from == day("2034-08-27") } && later.contains { $0.name == "Easter" && $0.from == day("2035-03-25") })
+        ok("what's over is gone", list.allSatisfy { $0.to > now } && later.allSatisfy { $0.to > day("2034-06-01") } && Set(list.map(\.id)).count == list.count)
+        let dark = cal.eclipses
+        ok("eclipses have their paths", dark.count == 20 && dark.allSatisfy { ($0.shape?.areas.first?.rings.first?.spots.count ?? 0) > 5 } && dark.contains { $0.article == "Solar eclipse of August 2, 2027" && $0.from == day("2027-08-02") })
 
         // Wars
         let flags = "{{flag|Myanmar}}<br>{{flag|India}}"
@@ -27,6 +80,8 @@ enum ReaderChecks {
         let wars = WorldFeed.wars(wiki)
         ok("wars", wars.map(\.name) == ["Myanmar civil war", "War in the Sahel"] && wars.map(\.size) == [3, 2])
         ok("a war is where its name says", wars.map(\.lit) == [["MM"], ["ML"]] && wars.first?.when(now) == "since 1948")
+        let east = WorldFeed.wars("===Major wars===\n|-\n| 2014\n|\n* [[Russo-Ukrainian war]] ([[x|since 2022]])\n** [[Attacks in Russia]]\n| {{flag|Ukraine}}<br>{{flag|Russia}}\n===Minor wars===\n|}")
+        ok("the war in Ukraine is in Ukraine", east.map(\.lit) == [["UA"]])
         ok("no list, no wars", WorldFeed.wars("").isEmpty && WorldFeed.wars("===Major wars").isEmpty)
 
         // Elections
@@ -35,15 +90,23 @@ enum ReaderChecks {
 
         // Holidays
         func holiday(_ n: String, _ c: String, _ d: String, _ type: String = "Public") -> String { "{\"date\":\"\(d)\",\"name\":\"\(n)\",\"countryCode\":\"\(c)\",\"global\":true,\"types\":[\"\(type)\"]}" }
-        let off = WorldFeed.holidays(json("[" + [holiday("New Year's Day", "PT", "2027-01-01"), holiday("New Year's Day", "BR", "2027-01-01"), holiday("New Year's Day", "JP", "2027-01-02"), holiday("St. Stephen's Day", "PL", "2026-12-26"), holiday("Boxing Day", "GB", "2026-12-28"), holiday("Bank day", "DE", "2026-12-31", "Bank")].joined(separator: ",") + "]"), home: "PT")
-        let ny = off.first { $0.name == "New Year's Day" }, boxing = off.first { $0.name == "Boxing Day" }
-        ok("one holiday, many countries", off.count == 2 && ny.map { Set($0.lit) } == ["PT", "BR", "JP"] && ny?.detail == "in 3 countries" && ny?.from == day("2027-01-01") && boxing?.lit.count == 2)
+        let off = WorldFeed.holidays(json("[" + [holiday("New Year's Day", "PT", "2027-01-01"), holiday("New Year's Day", "BR", "2027-01-01"), holiday("New Year's Day", "JP", "2027-01-02"), holiday("New Year's Day", "FR", "2027-01-01"), holiday("St. Stephen's Day", "PL", "2026-12-26"), holiday("Boxing Day", "GB", "2026-12-28"), holiday("Bank day", "DE", "2026-12-31", "Bank")].joined(separator: ",") + "]"), home: "PT")
+        let ny = off.first { $0.name == "New Year's Day" }
+        ok("one holiday, many countries", off.count == 1 && ny.map { Set($0.lit) } == ["PT", "BR", "JP", "FR"] && ny?.detail == "in 4 countries" && ny?.from == day("2027-01-01"))
         ok("a holiday stands where you are", ny?.lat == WorldPlaces.all["PT"]?.lat)
 
         // The rest
-        let row = json(#"[{"e":{"value":"http://www.wikidata.org/entity/Q1"},"eLabel":{"value":"2027 European Figure Skating Championships"},"s":{"value":"2027-01-18T00:00:00Z"},"f":{"value":"2027-01-24T00:00:00Z"},"coord":{"value":"Point(6.6 46.5)"},"n":{"value":"9"},"article":{"value":"https://en.wikipedia.org/wiki/2027_European_Figure"}},{"e":{"value":"Q2"},"eLabel":{"value":"Q2"},"s":{"value":"2027-01-18T00:00:00Z"},"f":{"value":"2027-01-24T00:00:00Z"},"coord":{"value":"Point(6.6 46.5)"}}]"#).list
-        let skating = WorldFeed.sports(row)
-        ok("championships", skating.count == 1 && skating[0].lat == 46.5 && skating[0].from == day("2027-01-18") && skating[0].to == day("2027-01-25") && skating[0].article == "2027 European Figure")
+        let row = json(#"[{"e":{"value":"http://www.wikidata.org/entity/Q1"},"eLabel":{"value":"2027 European Figure Skating Championships"},"s":{"value":"2027-01-18T00:00:00Z"},"f":{"value":"2027-01-24T00:00:00Z"},"coord":{"value":"Point(6.6 46.5)"},"n":{"value":"9"},"sport":{"value":"x"},"kindLabel":{"value":"figure skating competition"},"article":{"value":"https://en.wikipedia.org/wiki/2027_European_Figure"}},{"e":{"value":"Q2"},"eLabel":{"value":"Q2"},"s":{"value":"2027-01-18T00:00:00Z"},"f":{"value":"2027-01-24T00:00:00Z"},"coord":{"value":"Point(6.6 46.5)"}}]"#).list
+        let skating = WorldFeed.dated(row, now)
+        ok("championships", skating.count == 1 && skating[0].kind == .competitions && skating[0].lat == 46.5 && skating[0].from == day("2027-01-18") && skating[0].to == day("2027-01-25") && skating[0].article == "2027 European Figure" && skating[0].size == 2)
+        ok("what Wikidata calls it", WorldFeed.kind("film award ceremony edition", sport: false) == .awards && WorldFeed.kind("United Nations Climate Change Conference", sport: false) == .summits && WorldFeed.kind("specialized exhibition", sport: false) == .fairs && WorldFeed.kind("Summer Olympic Games edition", sport: true) == .competitions)
+        ok("what doesn't belong", WorldFeed.kind("television series", sport: false) == nil && WorldFeed.kind("general election", sport: false) == nil && WorldFeed.kind("sports season", sport: true) == .competitions && WorldFeed.kind("sports season", sport: false) == nil && WorldFeed.kind("legislative term", sport: false) == nil && WorldFeed.kind("", sport: false) == nil)
+        ok("the first day of a fair", WorldFeed.firstDay("| next_event = {{Start date and age|df=y|2027|8|23}}") == day("2027-08-23") && WorldFeed.firstDay("| next_event = June 1 to 4, 2027") == day("2027-06-01") && WorldFeed.firstDay("| next_event = 1 March – 4 March 2027") == day("2027-03-01") && WorldFeed.firstDay("| next_event = March 15–21, 2027") == day("2027-03-15"))
+        ok("no day, no fair", WorldFeed.firstDay("| next_event = 2027") == nil && WorldFeed.firstDay("| next_event = TBA") == nil && WorldFeed.firstDay("| next_event = June 2027") == nil)
+        let page = WorldFeed.fairs(json(#"{"query":{"redirects":[],"pages":[{"title":"Consumer Electronics Show","revisions":[{"slots":{"main":{"content":"{{Infobox\n| next_event = {{start date and age|p=y|2027|1|05}}\n}}"}}}]},{"title":"IFA Berlin","revisions":[{"slots":{"main":{"content":"| next_event = \n| participants = 2027"}}}]}]}}"#))
+        ok("fairs", page.count == 1 && page[0].name == "CES" && page[0].from == day("2027-01-05") && page[0].when(now).hasPrefix("from around "))
+        let race = WorldFeed.racing(json(#"{"MRData":{"RaceTable":{"Races":[{"raceName":"Monaco Grand Prix","date":"2027-06-06","Circuit":{"Location":{"lat":"43.73","long":"7.42"}}}]}}}"#))
+        ok("Formula 1", race.count == 1 && race[0].from == day("2027-06-04") && race[0].to == day("2027-06-07"))
         ok("protests", WorldFeed.protests(row).count == 1 && WorldFeed.protests(row)[0].when(now) == "since " + WorldFeed.Event.day(day("2027-01-18")))
         let ill = WorldFeed.outbreaks(json(#"{"value":[{"Id":"1","Title":"Nipah virus infection-India","PublicationDate":"2026-12-19T11:09:43Z","ItemDefaultUrl":"/2026-DON634"},{"Id":"2","Title":"Ebola disease- Democratic Republic of the Congo","PublicationDate":"2026-12-18T11:09:43Z"},{"Id":"3","Title":"Yellow fever - WHO African Region","PublicationDate":"2026-12-18T11:09:43Z"},{"Id":"4","Title":"Mpox-Germany","PublicationDate":"2026-09-18T11:09:43Z"}]}"#), now: now)
         ok("outbreaks", ill.map(\.lit) == [["IN"], ["CD"]] && ill[0].name == "Nipah virus infection" && ill[0].link.hasSuffix("/2026-DON634"))
@@ -51,15 +114,14 @@ enum ReaderChecks {
         ok("launches", up.count == 1 && up[0].name == "Starlink Group 1" && up[0].detail == "Falcon 9" && up[0].size == 1)
 
         // Choosing
-        let mixed = WorldFeed.together([.list: list, .wars: wars, .elections: votes, .sports: skating, .holidays: off, .protests: WorldFeed.protests(row)])
+        let mixed = WorldFeed.together([.calendar: list, .wars: wars, .elections: votes, .spans: skating, .fairs: page, .holidays: off, .protests: WorldFeed.protests(row)])
         let on = WorldFeed.pick(mixed, soon: false, kinds: all, now: now), next = WorldFeed.pick(mixed, soon: true, kinds: all, now: now)
         ok("what's on now", on.contains { $0.kind == .wars } && !on.contains { $0.name == "CES" } && on.allSatisfy { $0.about.isEmpty })
         ok("what's next", next.count > 8 && next.contains { $0.name == "CES" } && next.contains { $0.name == "World Economic Forum" } && !next.contains { $0.kind == .wars } && !next.contains { $0.name == "Burning Man" })
         ok("something of every kind first", Set(next.prefix(6).map(\.kind)).count == 6 && next.count <= 40)
         ok("a kind that's off is off", WorldFeed.pick(mixed, soon: true, kinds: [.fairs], now: now).allSatisfy { $0.kind == .fairs } && WorldFeed.pick(mixed, soon: false, kinds: [], now: now).isEmpty)
-        let ces = list.first { $0.name == "CES" }
-        ok("a countdown", ces?.when(now) == "in 11 days" && ces?.when(day("2027-01-05")) == "tomorrow" && ces?.when(day("2027-01-09")) == "last day" && ces?.when(day("2027-01-07")) == "until " + WorldFeed.Event.day(day("2027-01-09")))
-        ok("days that aren't certain say so", list.first { $0.name == "Fuji Rock Festival" }?.when(now) == "usually late July")
+        let forum = list.first { $0.name == "World Economic Forum" }
+        ok("a countdown", forum?.when(now) == "in 23 days" && forum?.when(day("2027-01-17")) == "tomorrow" && forum?.when(day("2027-01-22")) == "last day" && forum?.when(day("2027-01-19")) == "until " + WorldFeed.Event.day(day("2027-01-22")))
 
         // Countries and the new year
         ok("every dot has a country and a clock", WorldPlaces.countries.count == WorldMap.dots.count && WorldPlaces.zones.count == WorldMap.dots.count && !WorldPlaces.countries.contains("") && !WorldPlaces.zones.contains { $0 == nil })
