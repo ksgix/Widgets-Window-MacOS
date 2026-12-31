@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Builds the app into ./build.
-#   ./scripts/build-app.sh             -> build/Widgets Window.app
-#   ./scripts/build-app.sh --sandbox   -> build/Widgets Window Sandbox.app (isolated, see README)
-#   ./scripts/build-app.sh --install   -> also copies Widgets Window.app to /Applications
-#   ./scripts/build-app.sh --release   -> build/release/Widgets-Window-<version>.zip, to share: for
+#   ./scripts/build-app.sh             -> build/Conch.app
+#   ./scripts/build-app.sh --sandbox   -> build/Conch Sandbox.app (isolated, see README)
+#   ./scripts/build-app.sh --install   -> also copies Conch.app to /Applications
+#   ./scripts/build-app.sh --release   -> build/release/Conch-<version>.zip, to share: for
 #                                         Apple silicon and Intel, without your identity in it
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -26,11 +26,11 @@ fi
 
 CONFIG="${CONFIG:-release}"
 if [[ $SANDBOX == 1 ]]; then
-  NAME="Widgets Window Sandbox"
+  NAME="Conch Sandbox"
   BUNDLE_ID="app.dockyard.Dockyard.sandbox"
 else
-  NAME="Widgets Window"
-  # The app was called Dockyard before. Its ID stays, as settings, tokens and permissions hang on it.
+  NAME="Conch"
+  # The app was called Dockyard, then Widgets Window. The first ID stays, as settings, tokens and permissions hang on it.
   BUNDLE_ID="app.dockyard.Dockyard"
 fi
 APP="build/$NAME.app"
@@ -40,14 +40,14 @@ if [[ $RELEASE == 1 ]]; then
   BUILD=(-c release --arch arm64 --arch x86_64)
 fi
 
-swift build "${BUILD[@]}" --product WidgetsWindow
+swift build "${BUILD[@]}" --product Conch
 BIN="$(swift build "${BUILD[@]}" --show-bin-path)"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN/WidgetsWindow" "$APP/Contents/MacOS/WidgetsWindow"
+cp "$BIN/Conch" "$APP/Contents/MacOS/Conch"
 # The debug notes have this Mac's folder paths in them.
-if [[ $RELEASE == 1 ]]; then strip -S -x "$APP/Contents/MacOS/WidgetsWindow" 2>/dev/null; fi
+if [[ $RELEASE == 1 ]]; then strip -S -x "$APP/Contents/MacOS/Conch" 2>/dev/null; fi
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 if [[ -f Resources/AppIcon.icns ]]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/"; fi
 # The Claude Code add-on, for the Claude widget's "Add it" button. Without its tests.
@@ -61,7 +61,7 @@ PLIST="$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleName $NAME" "$PLIST"
 /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $NAME" "$PLIST"
 if [[ $SANDBOX == 1 ]]; then
-  /usr/libexec/PlistBuddy -c "Add :WidgetsWindowSandbox bool true" "$PLIST"
+  /usr/libexec/PlistBuddy -c "Add :ConchSandbox bool true" "$PLIST"
 fi
 
 # Sign with a local Apple Development identity if there is one, so macOS keeps
@@ -74,7 +74,7 @@ echo "Signed with: ${IDENTITY:-ad-hoc}"
 
 if [[ $RELEASE == 1 ]]; then
   VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")"
-  ZIP="build/release/Widgets-Window-$VERSION.zip"
+  ZIP="build/release/Conch-$VERSION.zip"
   rm -f "$ZIP"
   ditto -c -k --norsrc --noextattr --noqtn --keepParent "$APP" "$ZIP"
   echo "Packed $ZIP"
@@ -86,17 +86,19 @@ if [[ $INSTALL == 1 ]]; then
     echo "The sandbox build isn't installed; run it from build/." >&2
   else
     # Quit the installed copy (by process name: a -f pattern can match the calling shell).
-    # It was called Dockyard before; the new name replaces that copy.
-    OLD="/Applications/Dockyard.app"
-    if [[ "$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$OLD/Contents/Info.plist" 2>/dev/null)" != "$BUNDLE_ID" ]]; then OLD=""; fi
-    for name in WidgetsWindow ${OLD:+Dockyard}; do
+    # The app has had other names; this one takes the place of those copies.
+    old=()
+    for app in "Dockyard" "Widgets Window"; do
+      if [[ "$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "/Applications/$app.app/Contents/Info.plist" 2>/dev/null)" == "$BUNDLE_ID" ]]; then old+=("$app"); fi
+    done
+    for name in Conch ${old[@]+"${old[@]// /}"}; do
       pkill -x "$name" 2>/dev/null || true
       for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -x "$name" >/dev/null || break; sleep 0.3; done
     done
-    if [[ -n "$OLD" ]]; then rm -rf "$OLD"; fi
+    for app in ${old[@]+"${old[@]}"}; do rm -rf "/Applications/$app.app"; done
     rm -rf "/Applications/$NAME.app"
     cp -R "$APP" /Applications/
-    echo "Installed to /Applications/Widgets Window.app"
+    echo "Installed to /Applications/Conch.app"
   fi
 fi
 
