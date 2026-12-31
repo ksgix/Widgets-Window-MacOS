@@ -146,13 +146,6 @@ final class CardPopover {
         if near { lastNear = Date() } else if Date().timeIntervalSince(lastNear) > 0.4 { hide(force: true) }
     }
 
-    /// Debug aid: renders the open mini window to a PNG (the frost renders flat).
-    func snapshot(to path: String) {
-        guard let view = panel.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
-        view.cacheDisplay(in: view.bounds, to: rep)
-        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-    }
-
     // MARK: Typing in the mini window
 
     /// Lets the mini window take the keyboard, without bringing this app to the front, and

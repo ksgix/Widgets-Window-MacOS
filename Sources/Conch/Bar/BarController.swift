@@ -132,14 +132,6 @@ final class BarController {
         }
     }
 
-    /// `--bar-snapshot out.png`: draws the bar to a picture.
-    func snapshot(to path: String) {
-        guard let view = panel.contentView,
-              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
-        view.cacheDisplay(in: view.bounds, to: rep)
-        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-    }
-
     private var screen: NSScreen? {
         // The first screen is the one with the menu bar, where the Dock normally lives.
         NSScreen.screens.first ?? NSScreen.main

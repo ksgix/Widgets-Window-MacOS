@@ -39,9 +39,10 @@ final class AppsModel: ObservableObject {
     /// Follows what opens and quits, from when the bar is there.
     private var following = false
     func follow() {
-        guard !following else { return }
-        following = true
+        front = NSWorkspace.shared.frontmostApplication
         refresh()
+        guard !following else { refreshLingering(); return }
+        following = true
         let nc = NSWorkspace.shared.notificationCenter
         let names: [Notification.Name] = [
             NSWorkspace.didLaunchApplicationNotification,
@@ -55,6 +56,7 @@ final class AppsModel: ObservableObject {
                 let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 let activated = name == NSWorkspace.didActivateApplicationNotification
                 Task { @MainActor in
+                    guard BarState.shared.isOn else { return }
                     if activated, let app { self?.front = app }
                     self?.refresh()
                     // An app that turns into a normal app (or back) does so as its window opens
