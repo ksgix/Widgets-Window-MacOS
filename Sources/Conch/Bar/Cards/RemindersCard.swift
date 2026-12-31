@@ -63,7 +63,6 @@ struct RemindersDetail: View {
         DetailCard(title: Date().formatted(.dateTime.weekday(.wide).month(.wide).day()),
                    action: ("Open Reminders", { Apps.open("com.apple.reminders") })) {
             MonthView(month: $month, selected: $selected, marks: marks)
-                .frame(width: 236)
             Divider().opacity(0.5)
             Text(isToday ? "Today" : selected.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                 .font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)

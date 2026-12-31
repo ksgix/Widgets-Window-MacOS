@@ -108,7 +108,7 @@ struct Marquee: View {
                             label.offset(x: -Self.offset(overflow, ctx.date.timeIntervalSinceReferenceDate))
                         }
                         .frame(width: g.size.width, height: g.size.height, alignment: .leading)
-                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.06),
+                        .mask(LinearGradient(stops: [.init(color: paused || !lively ? .black : .clear, location: 0), .init(color: .black, location: 0.06),
                                                      .init(color: .black, location: 0.9), .init(color: .clear, location: 1)],
                                              startPoint: .leading, endPoint: .trailing))
                     } else {

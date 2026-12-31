@@ -90,7 +90,7 @@ enum BoardSnapshot {
             guard p.count > 1, let kind = CardKind(rawValue: p[1]) else { return nil }
             Stores.shared.keep([])
             let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-            return AnyView(CardDetail(kind: kind).background(Color(white: 0.1)).clipShape(shape).overlay(shape.strokeBorder(.white.opacity(0.12), lineWidth: 1)))
+            return AnyView(CardDetail(kind: kind).fixedSize().background(Color(white: 0.1)).clipShape(shape).overlay(shape.strokeBorder(.white.opacity(0.12), lineWidth: 1)))
         case "line":
             if p.count > 1 { LineModel.shared.typed = " " + p[1]; LineModel.shared.submit() }
             return AnyView(LineView(model: .shared))
