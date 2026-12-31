@@ -33,6 +33,7 @@ final class Board: NSObject, NSWindowDelegate {
     func open() {
         if closing { tearDown() }
         guard panel == nil else { return }
+        CardPopover.shared.hide(force: true)
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return }
 

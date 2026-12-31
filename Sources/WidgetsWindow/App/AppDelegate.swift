@@ -74,11 +74,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         quitCleanlyOnSignals()
-        SystemDock.restore()
+        if BarStore.shared.config.hideSystemDock, !Demo.isOn { SystemDock.hide() } else { SystemDock.restore() }
+        BarStore.shared.bringOverSystemDockApps()
         Stores.shared.follow()
         Board.shared.start()
         HotKey.shared.action = { Board.shared.toggle() }
         HotKey.shared.register(ConfigStore.shared.config.shortcut)
+        BarController.shared.set(on: true)
         setupStatusItem()
         NSApp.mainMenu = Self.keyMenu()
         #if DEBUG
@@ -97,6 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         guard !Demo.isOn else { return }
         ConfigStore.shared.saveNow()
+        BarStore.shared.saveNow()
+        SystemDock.restore()
         if Stores.shared.screenTime.running {
             Stores.shared.screenTime.tick()
             Stores.shared.screenTime.save()
@@ -104,7 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// `kill`, Activity Monitor's Quit and logging out send signals that would end the app
-    /// without applicationWillTerminate, losing the last screen time. Route them through a
+    /// without applicationWillTerminate, losing the last screen time and leaving Apple's Dock hidden. Route them through a
     /// normal quit.
     private func quitCleanlyOnSignals() {
         for sig in [SIGTERM, SIGINT, SIGHUP] {

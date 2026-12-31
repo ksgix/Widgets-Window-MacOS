@@ -102,18 +102,20 @@ final class Stores {
     /// Which feeds each widget used last.
     private var used: [String: [ObjectIdentifier]] = [:]
 
-    /// Screen time counts only while one of your pages shows it.
+    /// Screen time counts only while one of your pages, or the bar, shows it.
     func follow() {
         guard !Demo.isOn else { return }
-        watch = ConfigStore.shared.$config.map(\.pages).removeDuplicates().combineLatest(Designs.shared.$all).sink { [weak self] pages, _ in
+        watch = ConfigStore.shared.$config.map(\.pages).removeDuplicates().combineLatest(Designs.shared.$all).sink { [weak self] _, _ in
             // The new values aren't in their stores yet.
-            DispatchQueue.main.async { self?.settle(pages) }
+            DispatchQueue.main.async { self?.settle() }
         }
     }
 
-    private func settle(_ pages: [BoardPage]) {
-        let items = pages.flatMap(\.items)
-        if items.contains(where: Self.countsTime) { screenTime.start() } else if screenTime.running { screenTime.stop() }
+    func settle() {
+        guard !Demo.isOn else { return }
+        let items = ConfigStore.shared.config.pages.flatMap(\.items)
+        let bar = BarState.shared.isOn && BarStore.shared.shows(.screentime)
+        if bar || items.contains(where: Self.countsTime) { screenTime.start() } else if screenTime.running { screenTime.stop() }
         forget(except: Set(items.map(\.id)))
     }
 
