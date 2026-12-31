@@ -1,4 +1,4 @@
-// The system-wide shortcut. Carbon's hot keys need no permission, and the key press
+// The system-wide shortcuts. Carbon's hot keys need no permission, and the key press
 // doesn't reach the app you're in.
 import AppKit
 import Carbon.HIToolbox
@@ -49,30 +49,39 @@ struct Shortcut: Codable, Equatable {
 
 @MainActor
 final class HotKey: ObservableObject {
-    static let shared = HotKey()
+    /// Shows and hides the widgets.
+    static let widgets = HotKey(1)
+    private static let all = [widgets]
 
     /// Set when macOS refuses the shortcut, usually because another app has it.
     @Published private(set) var problem: String?
     var action: (() -> Void)?
+    private let number: UInt32
     private var ref: EventHotKeyRef?
-    private var handler: EventHandlerRef?
+    private static var handler: EventHandlerRef?
+
+    private init(_ number: UInt32) { self.number = number }
 
     func register(_ shortcut: Shortcut) {
         unregister()
-        if handler == nil {
+        if Self.handler == nil {
             var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-            InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-                MainActor.assumeIsolated { HotKey.shared.action?() }
+            InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+                var id = EventHotKeyID()
+                GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
+                let pressed = id.id
+                MainActor.assumeIsolated { HotKey.all.first { $0.number == pressed }?.action?() }
                 return noErr
-            }, 1, &type, nil, &handler)
+            }, 1, &type, nil, &Self.handler)
         }
-        let id = EventHotKeyID(signature: OSType(0x444B_5944), id: 1)   // "DKYD"
+        let id = EventHotKeyID(signature: OSType(0x444B_5944), id: number)   // "DKYD"
         let status = RegisterEventHotKey(shortcut.keyCode, shortcut.carbonModifiers, id, GetApplicationEventTarget(), 0, &ref)
-        problem = status == noErr ? nil : "\(shortcut.label) is taken by another app. Choose another shortcut."
+        problem = status == noErr ? nil : "\(shortcut.label) is already taken, here or by another app. Choose another shortcut."
     }
 
     func unregister() {
         if let ref { UnregisterEventHotKey(ref) }
         ref = nil
+        problem = nil
     }
 }

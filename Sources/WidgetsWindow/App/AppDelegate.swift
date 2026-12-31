@@ -78,8 +78,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         BarStore.shared.bringOverSystemDockApps()
         Stores.shared.follow()
         Board.shared.start()
-        HotKey.shared.action = { Board.shared.toggle() }
-        HotKey.shared.register(ConfigStore.shared.config.shortcut)
+        HotKey.widgets.action = { Board.shared.toggle() }
+        HotKey.widgets.register(ConfigStore.shared.config.shortcut)
         BarController.shared.set(on: true)
         setupStatusItem()
         NSApp.mainMenu = Self.keyMenu()

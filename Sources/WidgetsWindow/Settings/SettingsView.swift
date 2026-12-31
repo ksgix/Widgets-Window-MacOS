@@ -85,7 +85,7 @@ struct SettingsView: View {
 
 private struct GeneralSettings: View {
     @ObservedObject private var store = ConfigStore.shared
-    @ObservedObject private var hotKey = HotKey.shared
+    @ObservedObject private var hotKey = HotKey.widgets
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
 
@@ -98,7 +98,7 @@ private struct GeneralSettings: View {
                 }
             }
             Section("Shortcut") {
-                LabeledContent("Show and hide the widgets") { ShortcutRecorder() }
+                LabeledContent("Show and hide the widgets") { ShortcutRecorder(key: .widgets, shortcut: $store.config.shortcut, usual: .standard) }
                 if let problem = hotKey.problem { Text(problem).font(.caption).foregroundStyle(.red) }
                 Text("Esc or a click on an empty spot also hides them. ⌘R refreshes them all, ⌘E edits them, and the arrow keys turn pages.").font(.caption).foregroundStyle(.secondary)
             }
@@ -147,41 +147,45 @@ private struct GeneralSettings: View {
 }
 
 /// Click, then press the new shortcut. Esc keeps the old one.
-private struct ShortcutRecorder: View {
-    @ObservedObject private var store = ConfigStore.shared
+struct ShortcutRecorder: View {
+    let key: HotKey
+    @Binding var shortcut: Shortcut
+    let usual: Shortcut
     @State private var monitor: Any?
 
     var body: some View {
         HStack {
-            Button(monitor == nil ? store.config.shortcut.label : "Press a shortcut with ⌘, ⌥ or ⌃") {
+            Button(monitor == nil ? shortcut.label : "Press a shortcut with ⌘, ⌥ or ⌃") {
                 monitor == nil ? record() : stop()
             }
-            if store.config.shortcut != .standard, monitor == nil {
-                Button("Use \(Shortcut.standard.label)") { set(.standard) }.buttonStyle(.link)
+            if shortcut != usual, monitor == nil {
+                Button("Use \(usual.label)") { set(usual) }.buttonStyle(.link)
             }
         }
         .onDisappear { stop() }
     }
 
     private func record() {
-        HotKey.shared.unregister()   // so the current shortcut can be pressed again
+        key.unregister()   // so the current shortcut can be pressed again
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if event.keyCode == 53 { stop() } else if let s = Shortcut(event) { set(s) }
             return nil
         }
     }
 
-    private func set(_ shortcut: Shortcut) {
-        store.config.shortcut = shortcut
-        stop()
-        HotKey.shared.register(shortcut)
+    private func set(_ new: Shortcut) {
+        shortcut = new
+        guard let monitor else { key.register(new); return }
+        NSEvent.removeMonitor(monitor)
+        self.monitor = nil
+        key.register(new)
     }
 
     private func stop() {
         guard let monitor else { return }
         NSEvent.removeMonitor(monitor)
         self.monitor = nil
-        HotKey.shared.register(store.config.shortcut)
+        key.register(shortcut)
     }
 }
 
