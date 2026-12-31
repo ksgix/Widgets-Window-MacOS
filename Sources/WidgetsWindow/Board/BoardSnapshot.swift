@@ -46,6 +46,11 @@ enum BoardSnapshot {
         Stores.shared.screenTime.seconds = Demo.isOn ? [:] : Stores.shared.screenTime.seconds
         Stores.shared.activate(model.items)
         model.showAll()
+        // `--show bar`, `card:github` (a mini window) or `line:git log`: another part of the app. The command really runs.
+        if let i = CommandLine.arguments.firstIndex(of: "--show"), CommandLine.arguments.indices.contains(i + 1), let shown = part(CommandLine.arguments[i + 1]) {
+            draw(NSHostingView(rootView: shown.environment(\.colorScheme, .dark).frame(width: size.width, height: size.height).background(sky)), size, to: path)
+            return
+        }
         // `--show edit`, `add`, `options:weather` or `settings:gallery`: another state to draw.
         let args = CommandLine.arguments
         let show = args.firstIndex(of: "--show").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1].components(separatedBy: ":") : nil } ?? []
@@ -63,10 +68,37 @@ enum BoardSnapshot {
             if show.count > 2, let i = Int(show[2]), d.layers.indices.contains(i) { StudioWindow.shared.editor.selected = [d.layers[i].id] }
         }
         let host: NSView = show.first == "studio" ? NSHostingView(rootView: StudioView(editor: StudioWindow.shared.editor)) : show.first == "settings" ? NSHostingView(rootView: SettingsView(selection: settings)) : BoardHost(rootView: ZStack {
-            LinearGradient(colors: [Color(red: 0.16, green: 0.22, blue: 0.36), Color(red: 0.36, green: 0.28, blue: 0.42), Color(red: 0.56, green: 0.36, blue: 0.34)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            sky
             BoardView(model: model)
         })
+        draw(host, size, to: path)
+    }
+
+    private static var sky: some View {
+        LinearGradient(colors: [Color(red: 0.16, green: 0.22, blue: 0.36), Color(red: 0.36, green: 0.28, blue: 0.42), Color(red: 0.56, green: 0.36, blue: 0.34)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    private static func part(_ what: String) -> AnyView? {
+        let p = what.split(separator: ":", maxSplits: 1).map(String.init)
+        switch p[0] {
+        case "bar":
+            BarState.shared.isOn = true
+            Cards.settle()
+            return AnyView(BarRoot { _ in })
+        case "card":
+            guard p.count > 1, let kind = CardKind(rawValue: p[1]) else { return nil }
+            Stores.shared.keep([])
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+            return AnyView(CardDetail(kind: kind).background(Color(white: 0.1)).clipShape(shape).overlay(shape.strokeBorder(.white.opacity(0.12), lineWidth: 1)))
+        case "line":
+            if p.count > 1 { LineModel.shared.typed = " " + p[1]; LineModel.shared.submit() }
+            return AnyView(LineView(model: .shared))
+        default: return nil
+        }
+    }
+
+    private static func draw(_ host: NSView, _ size: CGSize, to path: String) {
         // Far off any screen, so it never shows.
         let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: size.width, height: size.height), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

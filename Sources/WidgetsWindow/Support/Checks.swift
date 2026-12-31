@@ -16,6 +16,7 @@ enum Checks {
         files()
         readers()
         ReaderChecks.run(ok)
+        ShellChecks.run(ok)
         layouts()
         widgets()
         print("checked \(count), wrong \(wrong)")
