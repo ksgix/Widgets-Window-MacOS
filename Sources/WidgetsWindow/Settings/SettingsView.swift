@@ -3,12 +3,13 @@ import AppKit
 import ServiceManagement
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, layout, gallery, studio, accounts
+    case general, bar, layout, gallery, studio, accounts
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: "General"
+        case .bar: "Bar"
         case .layout: "Layout"
         case .gallery: "Gallery"
         case .studio: "Studio"
@@ -18,6 +19,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: "gearshape"
+        case .bar: "dock.rectangle"
         case .layout: "rectangle.3.group"
         case .gallery: "square.grid.2x2"
         case .studio: "paintbrush.pointed"
@@ -69,6 +71,7 @@ struct SettingsView: View {
             Group {
                 switch selection.tab {
                 case .general: GeneralSettings()
+                case .bar: BarSettings()
                 case .layout: LayoutSettings()
                 case .gallery: GallerySettings()
                 case .studio: StudioHome { StudioWindow.shared.open($0) }
@@ -93,16 +96,26 @@ private struct GeneralSettings: View {
         Form {
             if Sandbox.isOn {
                 Section {
-                    Label("Sandbox mode: settings and tokens stay in ~/Library/Application Support/Dockyard-Sandbox. Widgets Window won't touch your Keychain or login items here. Run scripts/reset.sh to wipe it.", systemImage: "shippingbox")
+                    Label("Sandbox mode: settings and tokens stay in ~/Library/Application Support/Dockyard-Sandbox. Widgets Window won't touch Apple's Dock, your Keychain or login items here. Run scripts/reset.sh to wipe it.", systemImage: "shippingbox")
                         .font(.callout)
                 }
             }
-            Section("Shortcut") {
+            Section("Parts") {
+                Toggle(isOn: $store.config.barOn) {
+                    Text("The bar")
+                    Text("Your apps and live cards along the bottom of the screen")
+                }
+                Toggle(isOn: $store.config.widgetsOn) {
+                    Text("The widgets")
+                    Text("A window full of them, one shortcut away")
+                }
+            }
+            Section("Widgets") {
                 LabeledContent("Show and hide the widgets") { ShortcutRecorder(key: .widgets, shortcut: $store.config.shortcut, usual: .standard) }
                 if let problem = hotKey.problem { Text(problem).font(.caption).foregroundStyle(.red) }
                 Text("Esc or a click on an empty spot also hides them. ⌘R refreshes them all, ⌘E edits them, and the arrow keys turn pages.").font(.caption).foregroundStyle(.secondary)
             }
-            Section("Look") {
+            Section("How the widgets look") {
                 Picker("Widgets appear", selection: $store.config.opening) {
                     Text("Coming into focus").tag("focus")
                     Text("Rising").tag("rise")

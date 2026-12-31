@@ -137,8 +137,10 @@ struct BarView: View {
                 }
             }
         }
-        Button("Show Widgets") { DispatchQueue.main.async { Board.shared.open() } }
-        Divider()
+        if ConfigStore.shared.config.widgetsOn {
+            Button("Show Widgets") { DispatchQueue.main.async { Board.shared.open() } }
+            Divider()
+        }
         Toggle("Show Running Apps", isOn: $store.config.showRunningApps)
         Toggle("Show Trash", isOn: $store.config.showTrash)
         Menu("Icon Colour for All Apps") {
@@ -232,7 +234,8 @@ struct CardTile: View {
     private var settingsTab: SettingsTab {
         switch kind {
         case .github, .habits: .accounts
-        default: .general
+        case .weather: .general
+        default: .bar
         }
     }
 }

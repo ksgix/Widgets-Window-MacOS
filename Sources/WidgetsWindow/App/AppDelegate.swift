@@ -74,13 +74,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         quitCleanlyOnSignals()
-        if BarStore.shared.config.hideSystemDock, !Demo.isOn { SystemDock.hide() } else { SystemDock.restore() }
         BarStore.shared.bringOverSystemDockApps()
         Stores.shared.follow()
         Board.shared.start()
-        HotKey.widgets.action = { Board.shared.toggle() }
-        HotKey.widgets.register(ConfigStore.shared.config.shortcut)
-        BarController.shared.set(on: true)
+        Parts.start()
         setupStatusItem()
         NSApp.mainMenu = Self.keyMenu()
         #if DEBUG
@@ -88,11 +85,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if args.contains("--idle") { Drive.idle(); return }
         #endif
         if args.contains("--open") { Board.shared.open() }
+        if BarStore.shared.isFirstLaunch, ConfigStore.shared.config.barOn { SettingsWindowController.shared.show(tab: .bar) }
     }
 
     /// Opening Widgets Window again from Finder, the Dock or Spotlight shows the widgets.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        Board.shared.open()
+        ConfigStore.shared.config.widgetsOn ? Board.shared.open() : SettingsWindowController.shared.show()
         return false
     }
 
@@ -151,9 +149,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Built each time it opens, so it shows the current shortcut.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        menu.addItem(item("Show Widgets (\(ConfigStore.shared.config.shortcut.label))", #selector(showBoard), ""))
-        menu.addItem(item("Edit Widgets", #selector(editBoard), ""))
-        menu.addItem(item("Widget Studio…", #selector(openStudio), ""))
+        let config = ConfigStore.shared.config
+        if config.widgetsOn {
+            menu.addItem(item("Show Widgets (\(config.shortcut.label))", #selector(showBoard), ""))
+            menu.addItem(item("Edit Widgets", #selector(editBoard), ""))
+            menu.addItem(item("Widget Studio…", #selector(openStudio), ""))
+            menu.addItem(.separator())
+        }
+        menu.addItem(item(config.barOn ? "Hide the Bar" : "Show the Bar", #selector(toggleBar), ""))
+        if BarStore.shared.config.hideSystemDock { menu.addItem(item("Bring Back Apple’s Dock", #selector(restoreSystemDock), "")) }
+        menu.addItem(.separator())
         menu.addItem(item("Settings…", #selector(openSettings), ","))
         menu.addItem(.separator())
         menu.addItem(item("Quit Widgets Window", #selector(quit), "q"))
@@ -173,6 +178,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// On the next turn: the menu is still closing, and would take the keyboard back.
     @objc private func showBoard() { DispatchQueue.main.async { Board.shared.open() } }
     @objc private func editBoard() { DispatchQueue.main.async { Board.shared.openEditing() } }
+    @objc private func toggleBar() { ConfigStore.shared.config.barOn.toggle() }
+    @objc private func restoreSystemDock() { BarStore.shared.config.hideSystemDock = false }
     @objc private func openSettings() { SettingsWindowController.shared.show() }
     @objc private func quit() { NSApp.terminate(nil) }
 }

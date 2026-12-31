@@ -16,6 +16,9 @@ struct Config: Codable, Equatable {
     /// What's filled in for the accounts, except secrets: those are in the Keychain.
     var accounts: [String: String] = [:]
     var shortcut = Shortcut.standard
+    /// The parts of the app that are switched on.
+    var barOn = true
+    var widgetsOn = true
 
     var weatherCity = ""
     var weatherLat: Double?
