@@ -11,6 +11,7 @@ struct Shortcut: Codable, Equatable {
     var key: String
 
     static let standard = Shortcut(keyCode: UInt32(kVK_ANSI_W), modifiers: NSEvent.ModifierFlags.option.rawValue, key: "W")
+    static let line = Shortcut(keyCode: UInt32(kVK_ANSI_T), modifiers: NSEvent.ModifierFlags.option.rawValue, key: "T")
     static let allowed: NSEvent.ModifierFlags = [.command, .option, .control, .shift]
 
     private var flags: NSEvent.ModifierFlags { NSEvent.ModifierFlags(rawValue: modifiers) }
@@ -51,7 +52,9 @@ struct Shortcut: Codable, Equatable {
 final class HotKey: ObservableObject {
     /// Shows and hides the widgets.
     static let widgets = HotKey(1)
-    private static let all = [widgets]
+    /// Shows and hides the command line.
+    static let line = HotKey(2)
+    private static let all = [widgets, line]
 
     /// Set when macOS refuses the shortcut, usually because another app has it.
     @Published private(set) var problem: String?

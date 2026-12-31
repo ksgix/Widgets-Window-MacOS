@@ -19,6 +19,9 @@ struct Config: Codable, Equatable {
     /// The parts of the app that are switched on.
     var barOn = true
     var widgetsOn = true
+    var lineOn = true
+    /// Shows and hides the command line.
+    var lineShortcut = Shortcut.line
 
     var weatherCity = ""
     var weatherLat: Double?

@@ -99,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ConfigStore.shared.saveNow()
         BarStore.shared.saveNow()
         SystemDock.restore()
+        LineModel.shared.quit()
         if Stores.shared.screenTime.running {
             Stores.shared.screenTime.tick()
             Stores.shared.screenTime.save()
@@ -156,6 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item("Widget Studio…", #selector(openStudio), ""))
             menu.addItem(.separator())
         }
+        if config.lineOn { menu.addItem(item("Command Line (\(config.lineShortcut.label))", #selector(showLine), "")) }
         menu.addItem(item(config.barOn ? "Hide the Bar" : "Show the Bar", #selector(toggleBar), ""))
         if BarStore.shared.config.hideSystemDock { menu.addItem(item("Bring Back Apple’s Dock", #selector(restoreSystemDock), "")) }
         menu.addItem(.separator())
@@ -178,6 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// On the next turn: the menu is still closing, and would take the keyboard back.
     @objc private func showBoard() { DispatchQueue.main.async { Board.shared.open() } }
     @objc private func editBoard() { DispatchQueue.main.async { Board.shared.openEditing() } }
+    @objc private func showLine() { DispatchQueue.main.async { LineWindow.shared.open() } }
     @objc private func toggleBar() { ConfigStore.shared.config.barOn.toggle() }
     @objc private func restoreSystemDock() { BarStore.shared.config.hideSystemDock = false }
     @objc private func openSettings() { SettingsWindowController.shared.show() }

@@ -137,10 +137,10 @@ struct BarView: View {
                 }
             }
         }
-        if ConfigStore.shared.config.widgetsOn {
-            Button("Show Widgets") { DispatchQueue.main.async { Board.shared.open() } }
-            Divider()
-        }
+        let parts = ConfigStore.shared.config
+        if parts.widgetsOn { Button("Show Widgets") { DispatchQueue.main.async { Board.shared.open() } } }
+        if parts.lineOn { Button("Command Line") { DispatchQueue.main.async { LineWindow.shared.open() } } }
+        if parts.widgetsOn || parts.lineOn { Divider() }
         Toggle("Show Running Apps", isOn: $store.config.showRunningApps)
         Toggle("Show Trash", isOn: $store.config.showTrash)
         Menu("Icon Colour for All Apps") {

@@ -89,6 +89,8 @@ struct SettingsView: View {
 private struct GeneralSettings: View {
     @ObservedObject private var store = ConfigStore.shared
     @ObservedObject private var hotKey = HotKey.widgets
+    @ObservedObject private var lineKey = HotKey.line
+    @ObservedObject private var line = LineModel.shared
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
 
@@ -109,11 +111,22 @@ private struct GeneralSettings: View {
                     Text("The widgets")
                     Text("A window full of them, one shortcut away")
                 }
+                Toggle(isOn: $store.config.lineOn) {
+                    Text("The command line")
+                    Text("One line over whatever you're doing. Type a command, and its answer appears below")
+                }
             }
             Section("Widgets") {
                 LabeledContent("Show and hide the widgets") { ShortcutRecorder(key: .widgets, shortcut: $store.config.shortcut, usual: .standard) }
                 if let problem = hotKey.problem { Text(problem).font(.caption).foregroundStyle(.red) }
                 Text("Esc or a click on an empty spot also hides them. ⌘R refreshes them all, ⌘E edits them, and the arrow keys turn pages.").font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Command line") {
+                LabeledContent("Show and hide it") { ShortcutRecorder(key: .line, shortcut: $store.config.lineShortcut, usual: .line) }
+                if let problem = lineKey.problem { Text(problem).font(.caption).foregroundStyle(.red) }
+                LabeledContent("Earlier commands") { Button("Forget Them") { line.forget() }.disabled(!line.remembers) }
+                Text("Commands run in \(LineShell.path), with your own settings. ↑ brings back the last 200, which only you can read; one that starts with a space isn't kept. Tab completes file names, and programs like vim or ssh open in your terminal app.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("How the widgets look") {
                 Picker("Widgets appear", selection: $store.config.opening) {
