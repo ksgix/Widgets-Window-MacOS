@@ -23,6 +23,8 @@ struct LineScreen: Sendable {
     private(set) var cut = false
     /// It switched to the other screen, which only whole-screen programs do.
     private(set) var wantsScreen = false
+    /// When the command started: the shell reads your settings first.
+    private(set) var began: Date?
     /// The folder the shell was in at the end.
     private(set) var folder: String?
 
@@ -157,7 +159,7 @@ struct LineScreen: Sendable {
     private mutating func title() {
         guard !token.isEmpty, told.hasPrefix(token + ";") else { return }
         let what = told.dropFirst(token.count + 1)
-        if what == "go" { clear() } else if what.hasPrefix("in;") { folder = String(what.dropFirst(3)) }
+        if what == "go" { clear(); began = Date() } else if what.hasPrefix("in;") { folder = String(what.dropFirst(3)) }
     }
 
     private mutating func control(_ what: Character) {

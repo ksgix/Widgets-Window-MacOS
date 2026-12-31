@@ -117,7 +117,7 @@ struct LineView: View {
             }
         }
         .font(.system(size: 11))
-        .padding(.horizontal, 18).padding(.bottom, 10).padding(.top, 2)
+        .padding(.horizontal, 18).padding(.bottom, 10).padding(.top, model.hasOutput || model.needsWindow || model.note != nil ? 2 : 10)
     }
 
     private var said: String {

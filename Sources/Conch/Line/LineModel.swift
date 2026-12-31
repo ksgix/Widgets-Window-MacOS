@@ -26,6 +26,8 @@ final class LineModel: ObservableObject {
     @Published private(set) var took: TimeInterval = 0
 
     private var shell: LineShell?
+    /// The next command's shell, reading your settings meanwhile.
+    private var next: LineShell?
     private var started = Date()
     private var watch: Timer?
     private var past: [String] = []
@@ -41,6 +43,18 @@ final class LineModel: ObservableObject {
         note = nil
         focus += 1
         if !FileManager.default.fileExists(atPath: folder) { folder = NSHomeDirectory() }
+        prepare()
+    }
+
+    /// The line was put away: nothing waits without it.
+    func closed() {
+        next?.stop()
+        next = nil
+    }
+
+    private func prepare() {
+        guard !running, next == nil else { return }
+        next = LineShell(in: folder, columns: Self.columns)
     }
 
     func refocus() { focus += 1 }
@@ -74,12 +88,15 @@ final class LineModel: ObservableObject {
         needsWindow = false
         cut = false
         started = Date()
-        guard let s = LineShell(line, in: folder, columns: Self.columns, update: { [weak self] in self?.show($0) }, ended: { [weak self] in self?.end($0, $1) }) else {
+        let waiting = next?.isReady == true ? next : nil
+        next = nil
+        guard let s = waiting ?? LineShell(in: folder, columns: Self.columns) else {
             note = "macOS couldn’t start another terminal session."
             return
         }
         shell = s
         running = true
+        s.run(line, update: { [weak self] in self?.show($0) }, ended: { [weak self] in self?.end($0, $1) })
         let t = Timer(timeInterval: 0.25, repeats: true) { _ in MainActor.assumeIsolated { LineModel.shared.look() } }
         RunLoop.main.add(t, forMode: .common)
         watch = t
@@ -109,11 +126,12 @@ final class LineModel: ObservableObject {
         output = needsWindow ? NSAttributedString() : s.drawn(size: Self.size)
         cut = s.cut
         if let f = end.folder, FileManager.default.fileExists(atPath: f) { folder = f }
-        took = Date().timeIntervalSince(started)
+        took = Date().timeIntervalSince(s.began ?? started)
         running = false
         status = end.status
         if secret { secret = false; typed = "" }
         focus += 1
+        if LineWindow.shared.isOpen { prepare() }
     }
 
     /// Runs the command in your terminal app instead.
@@ -127,7 +145,7 @@ final class LineModel: ObservableObject {
     func endOfInput() { shell?.send("\u{4}") }
 
     /// The app quits: don't leave the program behind.
-    func quit() { shell?.stop() }
+    func quit() { shell?.stop(); next?.stop() }
 
     func clear() {
         guard !running else { return }

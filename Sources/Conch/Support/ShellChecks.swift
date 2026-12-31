@@ -14,7 +14,10 @@ enum ShellChecks {
         words(ok)
         tab(ok)
         screen(ok)
-        shell(ok)
+        for path in Set([LineShell.path, "/bin/zsh", "/bin/bash"]).sorted() {
+            use = path
+            shell { what, yes in ok((path as NSString).lastPathComponent + ": " + what, yes) }
+        }
     }
 
     // MARK: The bar
@@ -129,9 +132,11 @@ enum ShellChecks {
     }
 
     /// Runs a command here and waits for its end.
+    private static var use = LineShell.path
     private static func go(_ line: String, in folder: String = "/usr", type: [(after: Double, text: String)] = [], stopAfter: Double? = nil) -> (screen: LineScreen, end: LineShell.End, asked: Bool)? {
         var result: (LineScreen, LineShell.End)?, asked = false
-        guard let s = LineShell(line, in: folder, columns: 80, update: { _ in }, ended: { result = ($0, $1) }) else { return nil }
+        guard let s = LineShell(in: folder, columns: 80, shell: use) else { return nil }
+        s.run(line, update: { _ in }, ended: { result = ($0, $1) })
         for t in type { DispatchQueue.main.asyncAfter(deadline: .now() + t.after) { asked = asked || s.asksForPassword; s.send(t.text) } }
         if let stopAfter { DispatchQueue.main.asyncAfter(deadline: .now() + stopAfter) { s.interrupt() } }
         let until = Date().addingTimeInterval(20)
@@ -158,6 +163,16 @@ enum ShellChecks {
         let began = Date(), stopped = go("sleep 30", stopAfter: 1.5)
         ok("⌃C stops it: \(stopped.map { "\($0.end.status)" } ?? "never") after \(Int(Date().timeIntervalSince(began))) s", stopped.map { $0.end.status == 130 } ?? false && Date().timeIntervalSince(began) < 10)
         ok("a lot of output", go("seq 1 60000").map { $0.screen.cut && $0.screen.text.hasSuffix("60000\n") } ?? false)
+        ok("your own settings are read, and what they print isn't shown", go("alias conch_a='echo aliased'; eval conch_a").map { $0.screen.text == "aliased\n" } ?? false)
+        ok("a line over several lines", go("for i in 1 2\ndo echo $i\ndone").map { $0.screen.text == "1\n2\n" } ?? false)
+        if let s = LineShell(in: "/usr", columns: 80, shell: use) {
+            let idle = Date()
+            RunLoop.main.run(until: idle.addingTimeInterval(1.5))
+            ok("one that waits is ready", s.isReady)
+            s.stop()
+            RunLoop.main.run(until: Date().addingTimeInterval(1.6))
+            ok("and gone when it isn't needed", !s.isReady)
+        } else { ok("a shell that waits", false) }
         ok("the last words of a quick one", go("printf end").map { $0.screen.text == "end" } ?? false)
     }
 }

@@ -1,5 +1,6 @@
 // Runs one command in your own shell, in a real terminal session (a "pty"): programs show colours
-// and progress, can ask questions and passwords, and ⌃C stops them, as in Terminal.
+// and progress, can ask questions and passwords, and ⌃C stops them, as in Terminal. It's started
+// before there's a command, so your settings are read by the time you've typed one.
 import Darwin
 import Foundation
 
@@ -11,8 +12,10 @@ final class LineShell: @unchecked Sendable {   // everything that changes stays 
     }
 
     private let queue = DispatchQueue(label: "conch.line", qos: .userInitiated)
-    private let update: @MainActor (LineScreen) -> Void
-    private let ended: @MainActor (LineScreen, End) -> Void
+    private var update: (@MainActor (LineScreen) -> Void)?
+    private var ended: (@MainActor (LineScreen, End) -> Void)?
+    /// The command goes to the shell through this.
+    private var teller: Int32 = -1
     private var screen: LineScreen
     private var pid: pid_t = 0, master: Int32 = -1
     private var reader: DispatchSourceRead?, exit: DispatchSourceProcess?
@@ -25,11 +28,15 @@ final class LineShell: @unchecked Sendable {   // everything that changes stays 
         return ["zsh", "bash"].contains((own as NSString).lastPathComponent) && access(own, X_OK) == 0 ? own : "/bin/zsh"
     }()
 
+    /// Where the shell listens for its command. macOS's bash closes 3 to 19 when it starts, and zsh
+    /// can't let go of one with two digits.
+    private static func ear(_ shell: String) -> Int32 { shell.hasSuffix("bash") ? 25 : 3 }
+
     /// Says when your settings are read and where you are at the end. In between it's only your
     /// command, read after your aliases are there.
-    static func script(token: String) -> String {
+    static func script(token: String, ear: Int32) -> String {
         """
-        conch_line=$CONCH_LINE; unset CONCH_LINE
+        IFS= read -r -d '' conch_line <&\(ear); exec \(ear)<&-
         trap 'printf "\\033]\(token);in;%s\\007" "$PWD"' EXIT
         printf '\\033]\(token);go\\007'
         eval "$conch_line"
@@ -37,14 +44,13 @@ final class LineShell: @unchecked Sendable {   // everything that changes stays 
     }
 
     /// What the command finds around it. Long output goes on instead of waiting for a key.
-    static func surroundings(_ command: String, from own: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+    static func surroundings(_ shell: String, from own: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
         var e = own.filter { !$0.key.hasPrefix("CONCH") && !$0.key.hasPrefix("__CF") && !$0.key.hasPrefix("XPC_") }
-        e["CONCH_LINE"] = command
         e["TERM"] = "xterm-256color"
         e["COLORTERM"] = "truecolor"
         e["TERM_PROGRAM"] = "Conch"
         e["CLICOLOR"] = "1"
-        e["SHELL"] = path
+        e["SHELL"] = shell
         for pager in ["PAGER", "GIT_PAGER", "MANPAGER", "SYSTEMD_PAGER"] { e[pager] = "cat" }
         // An app from the Finder isn't told your language, and then anything but plain letters breaks.
         if e["LANG"] == nil, e["LC_ALL"] == nil {
@@ -54,18 +60,23 @@ final class LineShell: @unchecked Sendable {   // everything that changes stays 
         return e
     }
 
-    /// Starts at once. Nil if macOS has no session to spare.
-    init?(_ command: String, in folder: String, columns: Int, update: @escaping @MainActor (LineScreen) -> Void, ended: @escaping @MainActor (LineScreen, End) -> Void) {
+    /// Starts the shell, which then waits for `run`. Nil if macOS has no session to spare.
+    init?(in folder: String, columns: Int, shell: String = LineShell.path) {
         let token = "7770;" + UUID().uuidString
         screen = LineScreen(token: token, rows: 40)
-        self.update = update
-        self.ended = ended
+        let ear = Self.ear(shell)
+        var ends: [Int32] = [-1, -1]
+        guard pipe(&ends) == 0 else { return nil }
+        let listener = ends[0]
+        teller = ends[1]
+        _ = fcntl(teller, F_SETFD, FD_CLOEXEC)
+        _ = fcntl(teller, F_SETNOSIGPIPE, 1)
 
         // Between the fork and the new program only plain system calls are safe, so all of this is ready before.
-        let words = [Self.path, "-l", "-i", "-c", Self.script(token: token)]
+        let words = [shell, "-l", "-i", "-c", Self.script(token: token, ear: ear)]
         let argv: [UnsafeMutablePointer<CChar>?] = words.map { strdup($0) } + [nil]
-        let envp: [UnsafeMutablePointer<CChar>?] = Self.surroundings(command).map { strdup($0.key + "=" + $0.value) } + [nil]
-        let file = strdup(Self.path), place = strdup(folder)
+        let envp: [UnsafeMutablePointer<CChar>?] = Self.surroundings(shell).map { strdup($0.key + "=" + $0.value) } + [nil]
+        let file = strdup(shell), place = strdup(folder)
         defer { (argv + envp + [file, place]).forEach { free($0) } }
         var size = winsize(ws_row: 40, ws_col: UInt16(max(20, min(400, columns))), ws_xpixel: 0, ws_ypixel: 0)
         var none = sigset_t()
@@ -78,8 +89,9 @@ final class LineShell: @unchecked Sendable {   // everything that changes stays 
                     // This app ignores these to quit cleanly, and a new program would inherit that.
                     signal(SIGINT, SIG_DFL); signal(SIGTERM, SIG_DFL); signal(SIGHUP, SIG_DFL); signal(SIGPIPE, SIG_DFL)
                     sigprocmask(SIG_SETMASK, &none, nil)
+                    if listener != ear { dup2(listener, ear) }
                     var fd: Int32 = 3
-                    while fd < 1024 { close(fd); fd += 1 }
+                    while fd < 1024 { if fd != ear { close(fd) }; fd += 1 }
                     _ = chdir(place)
                     execve(file, argv.baseAddress, envp.baseAddress)
                     _exit(127)
@@ -87,7 +99,8 @@ final class LineShell: @unchecked Sendable {   // everything that changes stays 
                 return child
             }
         }
-        guard child > 0 else { return nil }
+        close(listener)
+        guard child > 0 else { close(teller); return nil }
         pid = child
         _ = fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK)
         _ = fcntl(master, F_SETFD, FD_CLOEXEC)
@@ -101,6 +114,21 @@ final class LineShell: @unchecked Sendable {   // everything that changes stays 
         self.exit = exit
         reader.resume()
         exit.resume()
+    }
+
+    /// Still there to take a command.
+    var isReady: Bool { queue.sync { !done && teller >= 0 } }
+
+    /// Gives it its one command. Both callbacks come on the main thread.
+    func run(_ command: String, update: @escaping @MainActor (LineScreen) -> Void, ended: @escaping @MainActor (LineScreen, End) -> Void) {
+        queue.async { [self] in
+            self.update = update
+            self.ended = ended
+            guard teller >= 0 else { return }
+            put(command.replacingOccurrences(of: "\0", with: "") + "\0", into: teller)
+            close(teller)
+            teller = -1
+        }
     }
 
     // MARK: Reading
@@ -123,13 +151,13 @@ final class LineShell: @unchecked Sendable {   // everything that changes stays 
 
     /// Ten times a second at most, however much it prints.
     private func show() {
-        guard !showing, !done else { return }
+        guard !showing, !done, update != nil else { return }
         showing = true
         queue.asyncAfter(deadline: .now() + 0.1) { [self] in
             showing = false
             guard !done else { return }
-            let now = screen
-            DispatchQueue.main.async { MainActor.assumeIsolated { self.update(now) } }
+            let now = screen, tell = update
+            DispatchQueue.main.async { MainActor.assumeIsolated { tell?(now) } }
         }
     }
 
@@ -149,8 +177,10 @@ final class LineShell: @unchecked Sendable {   // everything that changes stays 
         exit?.cancel()
         reader = nil
         exit = nil
+        if teller >= 0 { close(teller); teller = -1 }
+        let tell = ended
         let end = End(status: status & 0x7F == 0 ? (status >> 8) & 0xFF : 128 + (status & 0x7F), folder: screen.folder), last = screen
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.ended(last, end) } }
+        DispatchQueue.main.async { MainActor.assumeIsolated { tell?(last, end) } }
     }
 
     // MARK: Talking back
@@ -158,13 +188,16 @@ final class LineShell: @unchecked Sendable {   // everything that changes stays 
     /// What you type while it runs goes to the program.
     func send(_ text: String) {
         queue.async { [self] in
-            guard !done else { return }
-            var left = Array(text.utf8)[...]
-            while !left.isEmpty {
-                let n = left.withUnsafeBytes { write(master, $0.baseAddress, $0.count) }
-                guard n > 0 else { if errno == EINTR { continue }; return }
-                left = left.dropFirst(n)
-            }
+            if !done { put(text, into: master) }
+        }
+    }
+
+    private func put(_ text: String, into file: Int32) {
+        var left = Array(text.utf8)[...]
+        while !left.isEmpty {
+            let n = left.withUnsafeBytes { write(file, $0.baseAddress, $0.count) }
+            guard n > 0 else { if errno == EINTR { continue }; return }
+            left = left.dropFirst(n)
         }
     }
 

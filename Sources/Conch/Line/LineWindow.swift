@@ -72,6 +72,7 @@ final class LineWindow: NSObject, NSWindowDelegate {
         panel?.contentView = nil
         panel?.close()
         panel = nil
+        LineModel.shared.closed()
     }
 
     /// You went on with something else. While a program runs, it stays so you can watch.
