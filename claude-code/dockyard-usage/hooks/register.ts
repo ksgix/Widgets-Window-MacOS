@@ -1,7 +1,7 @@
 import type { Register } from 'claude-code'
 
 // Claude Code knows how much of your limits is used after each answer. This writes the two
-// percentages and reset times to a file Widgets Window reads. Nothing else is saved or sent.
+// percentages and reset times to a file Conch reads. Nothing else is saved or sent.
 export const register: Register = on => {
   on('session.measure', async ($, e, next) => {
     const result = await next(e)

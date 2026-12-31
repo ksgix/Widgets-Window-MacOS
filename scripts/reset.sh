@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Undo whatever Widgets Window did to this Mac.
+# Undo whatever Conch did to this Mac.
 #
 #   ./scripts/reset.sh                 Wipe the SANDBOX: quit it, delete its data
 #                                      folder, and reset its macOS permissions.
 #   ./scripts/reset.sh --restore-dock  Put the macOS Dock back the way it was
-#                                      (from Widgets Window's backup if there is one).
-#   ./scripts/reset.sh --everything    Full uninstall of the normal Widgets Window too:
+#                                      (from Conch's backup if there is one).
+#   ./scripts/reset.sh --everything    Full uninstall of the normal Conch too:
 #                                      restores the Dock, deletes settings, Keychain
 #                                      tokens, permissions, the login item and the app
 #                                      in /Applications. Asks before doing anything.
@@ -19,8 +19,8 @@ MAIN_ID="app.dockyard.Dockyard"
 
 say() { printf '• %s\n' "$*"; }
 
-# Only undoes the two settings Widgets Window changes (autohide-delay and autohide), so
-# anything else you changed in the Dock since then (pinned apps etc.) is kept.
+# Only undoes the settings Conch changes (auto-hide and its delay, the size, the edge and
+# magnification), so anything else you changed in the Dock since then (pinned apps etc.) is kept.
 # The full backup stays in place in case you want it:
 #   defaults import com.apple.dock "$HOME/Library/Application Support/Dockyard/com.apple.dock.backup.plist"
 restore_dock() {
@@ -37,11 +37,25 @@ restore_dock() {
     defaults write com.apple.dock autohide -bool "$was"
     say "Set Dock auto-hide back to: $was (from the backup)"
   fi
+  # It was also made tiny and moved to the left edge, unless Conch already undid that.
+  if [[ "$(defaults read "$MAIN_ID" systemDockTucked 2>/dev/null)" == 1 ]]; then
+    local key kind old
+    for key in tilesize:-float orientation:-string magnification:-bool; do
+      kind="${key#*:}"; key="${key%%:*}"
+      if [[ -f "$backup" ]] && old=$(/usr/libexec/PlistBuddy -c "Print :$key" "$backup" 2>/dev/null); then
+        defaults write com.apple.dock "$key" "$kind" "$old"
+      else
+        defaults delete com.apple.dock "$key" 2>/dev/null
+      fi
+    done
+    defaults write "$MAIN_ID" systemDockTucked -bool false
+    say "Put the Dock's size, edge and magnification back"
+  fi
   killall Dock
 }
 
 wipe_sandbox() {
-  pkill -f "Widgets Window Sandbox.app/Contents/MacOS/WidgetsWindow" 2>/dev/null && say "Quit Widgets Window Sandbox"
+  pkill -f "Conch Sandbox.app/Contents/MacOS/Conch" 2>/dev/null && say "Quit Conch Sandbox"
   if [[ -d "$SANDBOX_DIR" ]]; then
     rm -rf "$SANDBOX_DIR"
     say "Deleted $SANDBOX_DIR"
@@ -52,15 +66,15 @@ wipe_sandbox() {
 }
 
 wipe_everything() {
-  echo "This removes ALL Widgets Window data from this Mac:"
+  echo "This removes ALL Conch data from this Mac:"
   echo "  - restores your macOS Dock settings"
   echo "  - deletes $MAIN_DIR and $SANDBOX_DIR"
-  echo "  - deletes Widgets Window's tokens from your login Keychain (GitHub, TickTick, Polar and the others you connected)"
-  echo "  - resets its permissions and removes /Applications/Widgets Window.app"
+  echo "  - deletes Conch's tokens from your login Keychain (GitHub, TickTick, Polar and the others you connected)"
+  echo "  - resets its permissions and removes /Applications/Conch.app"
   read -r -p "Continue? [y/N] " answer
   [[ "$answer" =~ ^[Yy]$ ]] || { echo "Cancelled."; exit 0; }
 
-  pkill -f "/Widgets Window.app/Contents/MacOS/WidgetsWindow" 2>/dev/null && say "Quit Widgets Window"
+  pkill -f "/Conch.app/Contents/MacOS/Conch" 2>/dev/null && say "Quit Conch"
   restore_dock
   wipe_sandbox
   # Every account the app saved has the same service name.
@@ -70,10 +84,10 @@ wipe_everything() {
   rm -rf "$MAIN_DIR" && say "Deleted $MAIN_DIR"
   defaults delete "$MAIN_ID" >/dev/null 2>&1 && say "Deleted preferences"
   tccutil reset All "$MAIN_ID" >/dev/null 2>&1 && say "Reset permissions"
-  if [[ -d "/Applications/Widgets Window.app" ]]; then
-    rm -rf "/Applications/Widgets Window.app" && say "Removed /Applications/Widgets Window.app"
+  if [[ -d "/Applications/Conch.app" ]]; then
+    rm -rf "/Applications/Conch.app" && say "Removed /Applications/Conch.app"
   fi
-  say "Done. If you had turned on 'Open at login', also remove Widgets Window under System Settings → General → Login Items."
+  say "Done. If you had turned on 'Open at login', also remove Conch under System Settings → General → Login Items."
 }
 
 case "${1:-}" in

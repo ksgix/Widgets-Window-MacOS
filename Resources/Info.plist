@@ -5,15 +5,15 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Widgets Window</string>
+	<string>Conch</string>
 	<key>CFBundleExecutable</key>
-	<string>WidgetsWindow</string>
+	<string>Conch</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>app.dockyard.Dockyard</string>
 	<key>CFBundleName</key>
-	<string>Widgets Window</string>
+	<string>Conch</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -30,23 +30,23 @@
 		<true/>
 	</dict>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Widgets Window shows what Spotify or Apple Music is playing and controls it. With their widgets it also shows your new mail, notes and tasks from Mail, Notes, Things or OmniFocus.</string>
+	<string>Conch shows what Spotify or Apple Music is playing and controls it. With their widgets it also shows your new mail, notes and tasks from Mail, Notes, Things or OmniFocus. The bar asks the Finder to empty the Trash when you do.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Widgets Window shows your next events in the Agenda widget.</string>
+	<string>Conch shows your next events in the Agenda widget.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>Widgets Window shows your next events in the Agenda widget.</string>
+	<string>Conch shows your next events in the Agenda widget.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Widgets Window talks to your own Home Assistant, Hue lights, Plex or Jellyfin for their widgets.</string>
+	<string>Conch talks to your own Home Assistant, Hue lights, Plex or Jellyfin for their widgets.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Widgets Window listens to the bass in what Spotify plays, so the album cover can move with it. Nothing is recorded or sent.</string>
+	<string>Conch listens to the bass in what Spotify plays, so the album cover can move with it. Nothing is recorded or sent.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Widgets Window shows and completes the reminders due today.</string>
+	<string>Conch shows and completes the reminders due today.</string>
 	<key>NSRemindersUsageDescription</key>
-	<string>Widgets Window shows and completes the reminders due today.</string>
+	<string>Conch shows and completes the reminders due today.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -68,7 +68,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>app.dockyard.widget</string>
 			<key>UTTypeDescription</key>
-			<string>Widget for Widgets Window</string>
+			<string>Widget for Conch</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.json</string>

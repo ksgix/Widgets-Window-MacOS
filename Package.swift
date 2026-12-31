@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "WidgetsWindow",
+    name: "Conch",
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(
-            name: "WidgetsWindow",
-            path: "Sources/WidgetsWindow"
+            name: "Conch",
+            path: "Sources/Conch"
         ),
         // Prototype: an app whose icon in Apple's real Dock is a live widget.
         .executableTarget(
