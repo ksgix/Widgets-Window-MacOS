@@ -105,7 +105,7 @@ struct Marquee: View {
                     if overflow > 0 {
                         // 30 fps is smooth enough for scrolling text, at a fraction of the CPU of display rate.
                         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: paused || !lively)) { ctx in
-                            label.offset(x: -Self.offset(overflow, ctx.date.timeIntervalSinceReferenceDate))
+                            label.offset(x: paused || !lively ? 0 : -Self.offset(overflow, ctx.date.timeIntervalSinceReferenceDate))
                         }
                         .frame(width: g.size.width, height: g.size.height, alignment: .leading)
                         .mask(LinearGradient(stops: [.init(color: paused || !lively ? .black : .clear, location: 0), .init(color: .black, location: 0.06),
