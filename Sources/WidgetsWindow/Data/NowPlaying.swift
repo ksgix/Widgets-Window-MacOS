@@ -348,7 +348,8 @@ struct EqualizerBars: NSViewRepresentable {
 
     func makeNSView(context: Context) -> EqualizerView { EqualizerView() }
     func updateNSView(_ v: EqualizerView, context: Context) {
-        v.update(playing: playing && !context.environment.accessibilityReduceMotion, color: color)
+        let env = context.environment
+        v.update(playing: playing && !env.accessibilityReduceMotion && !env.cardAnimationsPaused && env.cardsLively, color: color)
     }
 }
 

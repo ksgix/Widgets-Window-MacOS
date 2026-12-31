@@ -24,7 +24,9 @@ struct SkyScene: NSViewRepresentable {
 
     func updateNSView(_ view: SkyView, context: Context) {
         view.configure(.init(sky: sky, isDay: isDay, sunX: sunX, corner: corner, fade: fade, opacity: opacity))
-        view.paused = context.environment.accessibilityReduceMotion
+        let env = context.environment
+        // In the bar it rests until the pointer is near.
+        view.paused = env.accessibilityReduceMotion || env.cardAnimationsPaused || !env.cardsLively
         let hover = context.environment.hover
         view.feel(hover.moves ? hover.spot : nil)
     }
@@ -45,7 +47,7 @@ final class SkyView: NSView {
     private var builtSize = CGSize.zero
     private var builtScale: CGFloat = 0
 
-    /// Freezes the sky when Reduce Motion is on.
+    /// Freezes the sky.
     var paused = false {
         didSet { if paused != oldValue { applyPause() } }
     }
