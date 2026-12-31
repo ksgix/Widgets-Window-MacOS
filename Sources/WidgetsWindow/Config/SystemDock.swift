@@ -1,21 +1,52 @@
 import Foundation
 
-/// Earlier versions of Widgets Window replaced Apple's Dock and hid it with a very long reveal
-/// delay. This puts it back if one of them left it hidden. Does nothing in Sandbox mode.
+/// Hides/restores Apple's Dock. macOS gives no API to remove it, so this uses the
+/// same trick as other bars: auto-hide with a very long reveal delay.
+/// Before the first change it saves a full copy of the Dock's settings
+/// (see scripts/reset.sh to put it back). Does nothing in Sandbox mode.
 enum SystemDock {
     private static let prevAutohideKey = "systemDockPreviousAutohide"
 
-    private static var isHidden: Bool {
+    static var backupURL: URL { Sandbox.dataDirectory.appendingPathComponent("com.apple.dock.backup.plist") }
+
+    static var isHidden: Bool {
         let delay = CFPreferencesCopyAppValue("autohide-delay" as CFString, "com.apple.dock" as CFString) as? Double
         return (delay ?? 0) > 100
     }
 
-    /// They also made it tiny and moved it to the left edge, after saving these keys.
+    /// Mission Control always shows Apple's Dock, hidden or not, so the bar also makes it
+    /// as small as it goes and moves it to the left edge, out of the bar's way. These keys
+    /// are saved first and put back on quit.
     private static let tuckedKey = "systemDockTucked"
-    private static let tuckSettings: [(key: String, type: String)] = [
-        ("tilesize", "-int"), ("orientation", "-string"), ("magnification", "-bool"),
+    private static let tuckSettings: [(key: String, type: String, value: String)] = [
+        ("tilesize", "-int", "16"), ("orientation", "-string", "left"), ("magnification", "-bool", "false"),
     ]
     private static func prevKey(_ key: String) -> String { "systemDockPrevious-\(key)" }
+
+    static func hide() {
+        guard !Sandbox.isOn else { return }
+        var changed = false
+        if !isHidden {
+            backupIfNeeded()
+            let prev = CFPreferencesCopyAppValue("autohide" as CFString, "com.apple.dock" as CFString) as? Bool ?? false
+            UserDefaults.standard.set(prev, forKey: prevAutohideKey)
+            run("/usr/bin/defaults", ["write", "com.apple.dock", "autohide", "-bool", "true"])
+            run("/usr/bin/defaults", ["write", "com.apple.dock", "autohide-delay", "-float", "1000"])
+            changed = true
+        }
+        if !UserDefaults.standard.bool(forKey: tuckedKey) {
+            backupIfNeeded()
+            for s in tuckSettings {
+                // Remember the old value, or that there was none (so restore deletes the key).
+                let old = CFPreferencesCopyAppValue(s.key as CFString, "com.apple.dock" as CFString)
+                UserDefaults.standard.set(old.map { ["value": $0] } ?? [:], forKey: prevKey(s.key))
+                run("/usr/bin/defaults", ["write", "com.apple.dock", s.key, s.type, s.value])
+            }
+            UserDefaults.standard.set(true, forKey: tuckedKey)
+            changed = true
+        }
+        if changed { run("/usr/bin/killall", ["Dock"]) }
+    }
 
     static func restore() {
         guard !Sandbox.isOn else { return }
@@ -40,6 +71,12 @@ enum SystemDock {
             changed = true
         }
         if changed { run("/usr/bin/killall", ["Dock"]) }
+    }
+
+    /// Keeps the first backup forever: it's the state from before the bar ever changed anything.
+    private static func backupIfNeeded() {
+        guard !FileManager.default.fileExists(atPath: backupURL.path) else { return }
+        run("/usr/bin/defaults", ["export", "com.apple.dock", backupURL.path])
     }
 
     private static func run(_ tool: String, _ args: [String]) {
