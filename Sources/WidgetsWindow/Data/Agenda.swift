@@ -50,7 +50,7 @@ final class Agenda: ObservableObject, Source {
         }
         if observer == nil {
             observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { if Stores.shared.active { self?.reload() } }
+                MainActor.assumeIsolated { if Stores.shared.watched { self?.reload() } }
             }
         }
         let from = Calendar.current.startOfDay(for: Date())

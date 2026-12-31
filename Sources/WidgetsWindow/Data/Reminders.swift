@@ -43,7 +43,7 @@ final class RemindersStore: ObservableObject {
         if observer == nil {
             observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
                 Task { @MainActor in
-                    if Stores.shared.active { self?.refresh() }
+                    if Stores.shared.watched { self?.refresh() }
                 }
             }
         }

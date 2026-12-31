@@ -1,5 +1,5 @@
-// Every widget's data. It stays in memory while the window is closed, so the last known
-// state shows at once when you open it; fetching and listening happen only while it's open.
+// The data of every widget and of the bar's cards. It stays in memory while nothing shows it, so
+// the last known state is there at once; fetching and listening happen only while something does.
 import AppKit
 import Combine
 import SwiftUI
@@ -82,8 +82,13 @@ final class Stores {
     private(set) lazy var claudeSource = Hook(second: { [claude] in claude.tick() }, reload: { [claude] in claude.refresh() })
     private(set) lazy var batterySource = Hook(open: { Battery.shared.start() }, second: { Battery.shared.tick() }, reload: { Battery.shared.read() }, close: { Battery.shared.stop() })
 
+    /// The widgets are open.
     private(set) var active = false
+    /// What each part of the app needs now. They share: what both show is fetched once.
+    private var window: [Source] = [], bar: [Source] = []
     private var awake: [Source] = []
+    /// Something shows data, so changes are worth reading.
+    var watched: Bool { !awake.isEmpty }
     private var timer: Timer?
     private var filled = false
 
@@ -127,7 +132,7 @@ final class Stores {
     /// Wakes what these widgets need, and lets go of what they don't.
     func activate(_ items: [BoardItem]) {
         active = true
-        if Demo.isOn, !filled { filled = true; Demo.fill(self) }
+        fillDemo()
         var needed: [Source] = []
         for item in items {
             guard let spec = item.spec else { continue }
@@ -135,14 +140,46 @@ final class Stores {
             used[item.id] = own.map { ObjectIdentifier($0) }
             for s in own where !needed.contains(where: { $0 === s }) { needed.append(s) }
         }
-        // The battery isn't made up, not even for a demo.
-        if Demo.isOn { needed = needed.filter { $0 === batterySource } }
-        let before = awake
-        awake = needed
-        for s in before where !needed.contains(where: { $0 === s }) { s.closed() }
-        for s in needed where !before.contains(where: { $0 === s }) { s.opened(); s.second() }
+        let before = window
+        window = needed
+        // One the bar keeps awake may still be a few minutes old: `opened` reads it again if so.
+        settle(opened: needed.filter { s in !before.contains { $0 === s } })
         if !Demo.isOn { forget(except: Set(ConfigStore.shared.config.pages.flatMap(\.items).map(\.id) + items.map(\.id))) }
-        guard timer == nil, !Demo.isOn else { return }
+    }
+
+    func deactivate() {
+        active = false
+        window = []
+        settle(opened: [])
+    }
+
+    /// What the bar's cards need, for as long as they're in it.
+    func keep(_ needed: [Source]) {
+        fillDemo()
+        let before = bar
+        bar = needed
+        settle(opened: needed.filter { s in !before.contains { $0 === s } })
+    }
+
+    private func fillDemo() {
+        guard Demo.isOn, !filled else { return }
+        filled = true
+        Demo.fill(self)
+    }
+
+    private func settle(opened new: [Source]) {
+        let before = awake
+        awake = window + bar.filter { s in !window.contains { $0 === s } }
+        // The battery isn't made up, not even for a demo.
+        if Demo.isOn { awake = awake.filter { $0 === batterySource } }
+        for s in before where !awake.contains(where: { $0 === s }) { s.closed() }
+        for s in new where awake.contains(where: { $0 === s }) { s.opened(); s.second() }
+        guard !Demo.isOn, !awake.isEmpty else {
+            timer?.invalidate()
+            timer = nil
+            return
+        }
+        guard timer == nil else { return }
         let t = Timer(timeInterval: 1, repeats: true) { _ in
             MainActor.assumeIsolated { Stores.shared.awake.forEach { $0.second() } }
         }
@@ -151,19 +188,10 @@ final class Stores {
         timer = t
     }
 
-    func deactivate() {
-        active = false
-        timer?.invalidate()
-        timer = nil
-        let before = awake
-        awake = []
-        before.forEach { $0.closed() }
-    }
-
     /// Reads everything again now, whatever its age.
     func refresh() {
         guard active else { return }
-        awake.forEach { $0.reload() }
+        window.forEach { $0.reload() }
         if screenTime.running { screenTime.tick() }
     }
 }
