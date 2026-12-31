@@ -200,6 +200,7 @@ enum Apps {
     /// Opens an app and puts the widgets away.
     @MainActor static func open(_ bundleID: String) {
         Board.shared.close()
+        if bundleID == FinderWindow.bundleID, FinderWindow.openHere() { return }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: .init())
     }
