@@ -5,7 +5,7 @@
 A shell for your Mac, in three parts:
 
 - **The bar** holds your apps and live cards for the weather, music, tasks and more, along the bottom of the screen. It can take the place of Apple's Dock.
-- **The widgets** are one shortcut away. Press **⌥W** and your screen goes out of focus while they come into focus on top of it. There are 100 of them, from weather, music and tasks to your portfolio, your next train and last night's scores. Put them where you like, or draw your own in the studio.
+- **The widgets** are one shortcut away. Press **⌥W** and your screen goes out of focus while they come into focus on top of it. There are 101 of them, from weather, music and tasks to a real terminal, your portfolio, your next train and last night's scores. Put them where you like, or draw your own in the studio.
 - **The command line** is one line over whatever you're doing. Press **⌥T**, type a command, and its answer appears below.
 
 Use all three or only one: each has a switch in Settings, and a part that's off doesn't run.
@@ -45,10 +45,11 @@ When you quit Conch, or switch this or the bar off, everything goes back to how 
 ![The command line over the desktop, with the coloured output of a command below it](docs/line.png)
 
 - **⌥T** opens and closes it, in any app. **Esc** closes it too.
+- **Drag** it to put it anywhere, on any screen. It opens there from then on. Double-click it to put it back.
 - Commands run in your own shell, zsh or bash, with your aliases. `cd` carries over to the next one.
 - While a program runs, what you type goes to it, so you can answer its questions. Passwords aren't shown. **⌃C** stops it. If you close the line it goes on, and is there when you come back.
 - **↑** and **↓** go through your last 200 commands, and **Tab** completes file names. A command that starts with a space isn't kept.
-- Programs that need a whole window, such as `vim`, `ssh` or `top`, open in your terminal app, in the same folder. **⌘Return** sends any other command there too.
+- Programs that need a whole window, such as `vim`, `ssh` or `top`, open in your terminal app, in the same folder. **⌘Return** sends any other command there too. For a session that stays open there is also the [terminal widget](#the-terminal-widget).
 
 ## The widgets
 
@@ -84,7 +85,7 @@ Settings → Layout does the same in a small copy of your screen. Settings → G
 | Health | Your day (sleep, heart rate, workouts, steps), training week, sleep, weight, water, breathe |
 | Tasks | Tasks, calendar and reminders, habits, agenda, new mail, notes, flashcards |
 | Your Mac | Screen time, battery, processor, memory, network, disk, busiest apps, device batteries, uptime, volume, apps, shortcuts, recent files, calculator, home |
-| Code and work | GitHub, a repository, [Claude limits](#claude-limits), coding time, npm downloads, is it down?, builds, Vercel, Sentry, website visitors, Docker containers, Slack mentions, tracked time |
+| Code and work | [Terminal](#the-terminal-widget), GitHub, a repository, [Claude limits](#claude-limits), coding time, npm downloads, is it down?, builds, Vercel, Sentry, website visitors, Docker containers, Slack mentions, tracked time |
 | Money | [Portfolio](#portfolio), candles, market map, fear and greed, crypto, currency, shares |
 | News | World events (wars, elections, holidays, festivals, championships and more on a map), news (newspapers, Kagi News on about 200 topics, or any RSS feed), Hacker News, on this day |
 | Social and video | YouTube, Twitch, Bluesky, Mastodon, Lemmy, Discord, Stack Overflow |
@@ -100,6 +101,17 @@ Most of them need nothing from you. The public data comes from open services suc
 ![A second sheet: recent files, an agenda, a note, air quality, currency, Hacker News, the space station on a map, a rocket launch, shares, news, scores and Formula 1](docs/widgets-2.jpg)
 
 ![A third sheet: notes, tracked time, flashcards, a calculator, YouTube, a market map, films, books, Twitch, a portfolio, candles, Mastodon, builds and containers, all with made-up data](docs/widgets-3.jpg)
+
+### The terminal widget
+
+A real terminal, in your own shell. `ssh`, `python3`, `vim`, `tmux` and `top` all work in it, and you can have several.
+
+- **It goes on while the widgets are closed.** Press ⌥W, do something else, press ⌥W again: `ssh` is still connected, and you can type on without a click.
+- It ends when you remove the widget, switch the widgets off or quit Conch. After `exit`, Return starts it again.
+- **Click it** to type in it. **Esc** then goes to the program, so close the widgets with **⌥W**. **⌘K** clears it, **⌘C** and **⌘V** copy and paste, and a ⌘ click opens a web address.
+- **Drag it by its top bar** to move it. The other widgets make way, as with ⌘E.
+- In its options you choose the folder it starts in, and something it types first, such as `ssh me@server`. If your prompt shows empty boxes, give the name of the font it was made for.
+- `top` stays blank in a narrow window with fewer than 10 lines, in every terminal. Make the widget a little higher for it.
 
 ### Where the data comes from
 
@@ -375,7 +387,7 @@ Dock Overlay needs the Accessibility permission. It falls behind while the Dock 
 
 ## Thanks
 
-The public data comes from others who share it: [Open-Meteo](https://open-meteo.com), Wikimedia, USGS, [TVmaze](https://www.tvmaze.com) (CC BY-SA), [Open Library](https://openlibrary.org), [ZenQuotes](https://zenquotes.io), [Transitous](https://transitous.org/sources/) and OpenStreetMap contributors for departures, [adsb.lol](https://adsb.lol) and [adsbdb](https://www.adsbdb.com) for flights, [CoinGecko](https://www.coingecko.com), [alternative.me](https://alternative.me/crypto/fear-and-greed-index/) and Coinbase for crypto, and [Kagi News](https://news.kagi.com) ([CC BY-NC](https://creativecommons.org/licenses/by-nc/4.0/), not for business). Conch isn't affiliated with any of the services it shows.
+The public data comes from others who share it: [Open-Meteo](https://open-meteo.com), Wikimedia, USGS, [TVmaze](https://www.tvmaze.com) (CC BY-SA), [Open Library](https://openlibrary.org), [ZenQuotes](https://zenquotes.io), [Transitous](https://transitous.org/sources/) and OpenStreetMap contributors for departures, [adsb.lol](https://adsb.lol) and [adsbdb](https://www.adsbdb.com) for flights, [CoinGecko](https://www.coingecko.com), [alternative.me](https://alternative.me/crypto/fear-and-greed-index/) and Coinbase for crypto, and [Kagi News](https://news.kagi.com) ([CC BY-NC](https://creativecommons.org/licenses/by-nc/4.0/), not for business). The terminal widget is drawn by [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (MIT). Conch isn't affiliated with any of the services it shows.
 
 ## Contributing
 

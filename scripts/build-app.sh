@@ -50,6 +50,7 @@ cp "$BIN/Conch" "$APP/Contents/MacOS/Conch"
 if [[ $RELEASE == 1 ]]; then strip -S -x "$APP/Contents/MacOS/Conch" 2>/dev/null; fi
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 if [[ -f Resources/AppIcon.icns ]]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/"; fi
+cp Vendor/SwiftTerm/LICENSE "$APP/Contents/Resources/SwiftTerm-LICENSE.txt"
 # The Claude Code add-on, for the Claude widget's "Add it" button. Without its tests.
 ADDON="$APP/Contents/Resources/dockyard-usage"
 mkdir -p "$ADDON/.claude-plugin" "$ADDON/hooks"

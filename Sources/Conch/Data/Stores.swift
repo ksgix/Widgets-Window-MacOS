@@ -117,6 +117,7 @@ final class Stores {
         let bar = BarState.shared.isOn && BarStore.shared.shows(.screentime)
         if bar || items.contains(where: Self.countsTime) { screenTime.start() } else if screenTime.running { screenTime.stop() }
         forget(except: Set(items.map(\.id)))
+        Terms.shared.sweep()
     }
 
     static func countsTime(_ i: BoardItem) -> Bool {

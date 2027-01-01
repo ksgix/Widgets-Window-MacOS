@@ -24,7 +24,7 @@ struct BoardCanvas<Wrapped: View>: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if editing, let d = drag {
+            if let d = drag {
                 let f = scaled(BoardLayout.rect(d.to))
                 RoundedRectangle(cornerRadius: 26 * scale, style: .continuous)
                     .fill((d.then == nil ? Color.red : .white).opacity(0.12))
@@ -42,6 +42,7 @@ struct BoardCanvas<Wrapped: View>: View {
         let held = drag?.id == item.id
         let f = held ? heldFrame : scaled(BoardLayout.rect(item.at))
         return wrap(item, BoardTile(item: item, stores: stores, still: editing))
+            .environment(\.carry, editing ? nil : Carry(by: { carry(item, resizing: false, by: $0) }, drop: drop))
             .frame(width: f.width, height: f.height)
             .allowsHitTesting(!editing)
             .overlay { if editing { handles(item) } }
@@ -118,29 +119,45 @@ struct BoardCanvas<Wrapped: View>: View {
 
     private func mover(_ item: BoardItem, resizing: Bool) -> some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .global)
-            .onChanged { g in
-                var d = drag ?? Drag(id: item.id, from: item.at, resizing: resizing, to: item.at, then: items)
-                guard d.id == item.id else { return }
-                d.by = g.translation
-                let step = BoardLayout.step * scale
-                let dx = Int((g.translation.width / step).rounded()), dy = Int((g.translation.height / step).rounded())
-                var to = d.from
-                if d.resizing {
-                    let size: WidgetSpec.Size = editor.item(d.id)?.spec?.clamped(d.from.w + dx, d.from.h + dy) ?? (d.from.w, d.from.h)
-                    to.w = min(size.w, BoardGrid.columns - to.x); to.h = min(size.h, BoardGrid.rows - to.y)
-                } else {
-                    to.x = min(BoardGrid.columns - to.w, max(0, to.x + dx)); to.y = min(BoardGrid.rows - to.h, max(0, to.y + dy))
-                }
-                // Only when it's over another cell: working out who moves isn't free.
-                if to != d.to { d.to = to; d.then = BoardGrid.put(d.id, at: to, in: items) }
-                drag = d
-            }
-            .onEnded { _ in
-                guard let d = drag else { return }
-                withAnimation(calm ? nil : .spring(response: 0.34, dampingFraction: 0.8)) {
-                    drag = nil
-                    if d.to != d.from { editor.put(d.id, at: d.to) }
-                }
-            }
+            .onChanged { carry(item, resizing: resizing, by: $0.translation) }
+            .onEnded { _ in drop() }
+    }
+
+    private func carry(_ item: BoardItem, resizing: Bool, by: CGSize) {
+        var d = drag ?? Drag(id: item.id, from: item.at, resizing: resizing, to: item.at, then: items)
+        guard d.id == item.id else { return }
+        d.by = by
+        let step = BoardLayout.step * scale
+        let dx = Int((by.width / step).rounded()), dy = Int((by.height / step).rounded())
+        var to = d.from
+        if d.resizing {
+            let size: WidgetSpec.Size = editor.item(d.id)?.spec?.clamped(d.from.w + dx, d.from.h + dy) ?? (d.from.w, d.from.h)
+            to.w = min(size.w, BoardGrid.columns - to.x); to.h = min(size.h, BoardGrid.rows - to.y)
+        } else {
+            to.x = min(BoardGrid.columns - to.w, max(0, to.x + dx)); to.y = min(BoardGrid.rows - to.h, max(0, to.y + dy))
+        }
+        // Only when it's over another cell: working out who moves isn't free.
+        if to != d.to { d.to = to; d.then = BoardGrid.put(d.id, at: to, in: items) }
+        drag = d
+    }
+
+    private func drop() {
+        guard let d = drag else { return }
+        withAnimation(calm ? nil : .spring(response: 0.34, dampingFraction: 0.8)) {
+            drag = nil
+            if d.to != d.from { editor.put(d.id, at: d.to) }
+        }
+    }
+}
+
+/// Lets a widget be moved by a part of itself, without editing: a terminal by its top bar.
+struct Carry {
+    let by: (CGSize) -> Void, drop: () -> Void
+}
+private struct CarryKey: EnvironmentKey { static let defaultValue: Carry? = nil }
+extension EnvironmentValues {
+    var carry: Carry? {
+        get { self[CarryKey.self] }
+        set { self[CarryKey.self] = newValue }
     }
 }

@@ -9,10 +9,10 @@ struct LineView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            card
+            card.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { LineWindow.shared.fit($0) }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 24)
+        .padding(.horizontal, LinePlace.side).padding(.top, LinePlace.above).padding(.bottom, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.colorScheme, .dark)
         .onAppear { focused = true }
@@ -57,7 +57,7 @@ struct LineView: View {
                 .help(model.folder)
         }
         .padding(.horizontal, 18)
-        .frame(height: 58)
+        .frame(height: LinePlace.line)
     }
 
     @ViewBuilder private var field: some View {

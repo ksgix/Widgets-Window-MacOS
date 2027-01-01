@@ -7,7 +7,13 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "Conch",
+            dependencies: ["SwiftTerm"],
             path: "Sources/Conch"
+        ),
+        // The terminal inside the terminal widget, by others (MIT). See Vendor/SwiftTerm/README.md.
+        .target(
+            name: "SwiftTerm",
+            path: "Vendor/SwiftTerm/Sources"
         ),
         // Prototype: an app whose icon in Apple's real Dock is a live widget.
         .executableTarget(

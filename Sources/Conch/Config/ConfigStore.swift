@@ -22,6 +22,9 @@ struct Config: Codable, Equatable {
     var lineOn = true
     /// Shows and hides the command line.
     var lineShortcut = Shortcut.line
+    /// Where you dragged it (see `LinePlace`).
+    var lineX: Double?
+    var lineY: Double?
 
     var weatherCity = ""
     var weatherLat: Double?

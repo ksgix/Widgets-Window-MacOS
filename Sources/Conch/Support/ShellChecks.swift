@@ -1,5 +1,5 @@
 #if DEBUG
-// Checks for the bar and the command line, part of `--check`. The commands here really run, in the
+// Checks for the bar, the command line and the terminal widget, part of `--check`. The commands here really run, in the
 // shell this Mac has.
 import AppKit
 import SwiftUI
@@ -12,8 +12,10 @@ enum ShellChecks {
         bar(ok)
         cards(ok)
         words(ok)
+        places(ok)
         tab(ok)
         screen(ok)
+        terminal(ok)
         for path in Set([LineShell.path, "/bin/zsh", "/bin/bash"]).sorted() {
             use = path
             shell { what, yes in ok((path as NSString).lastPathComponent + ": " + what, yes) }
@@ -78,10 +80,11 @@ enum ShellChecks {
     // MARK: The command line
 
     private static func words(_ ok: OK) {
-        for (line, want) in [("vim notes.txt", "vim"), ("sudo vim /etc/hosts", "vim"), ("FOO=1 /usr/bin/top", "top"), ("ls | less", "less"), ("cd x && ssh box", "ssh"), ("python3", "python3"), ("sudo -E nano a", "nano")] {
+        for (line, want) in [("vim notes.txt", "vim"), ("sudo vim /etc/hosts", "vim"), ("FOO=1 /usr/bin/top", "top"), ("ls | less", "less"), ("cd x && ssh box", "ssh"), ("python3", "python3"), ("sudo -E nano a", "nano"),
+                             ("ssh -p 2222 box", "ssh"), ("ssh -p2222 box", "ssh"), ("ssh -i ~/.ssh/key -4 me@box", "ssh"), ("ssh box -p 22", "ssh"), ("ssh -vvAp 22 box", "ssh"), ("ssh -t box top", "ssh")] {
             ok("\(line) needs a window", LineWords.needsWindow(line) == want)
         }
-        for line in ["ls -la", "echo vim", "git log", "ssh box uptime", "python3 a.py", "echo 1 | python3", "vim --version", "claude -p hi", "echo 'a | less'", "top -l 1", "grep less a", "cat \"my vim\""] {
+        for line in ["ls -la", "echo vim", "git log", "ssh box uptime", "ssh -p 2222 box uptime", "ssh -i key -l me box ls -la", "ssh -4p22 box uptime", "ssh -N -L 80:a:80 box", "python3 a.py", "echo 1 | python3", "vim --version", "claude -p hi", "echo 'a | less'", "top -l 1", "grep less a", "cat \"my vim\""] {
             ok("\(line) doesn't", LineWords.needsWindow(line) == nil)
         }
         ok("words without their quotes", LineWords.commands(#"echo "a b" 'c;d' e\ f; ls"#) == [["echo", "a b", "c;d", "e f"], ["ls"]])
@@ -89,6 +92,25 @@ enum ShellChecks {
         ok("a short folder", LineWords.short("/Users/me/Code", home: "/Users/me") == "~/Code" && LineWords.short("/Users/me", home: "/Users/me") == "~" && LineWords.short("/Users/mel", home: "/Users/me") == "/Users/mel")
         let s = LineHandOff.script("vim it's", in: "/tmp/a b", file: "/tmp/f", shell: "/bin/zsh")
         ok("a file for the terminal app", s.hasPrefix("#!/bin/zsh -il\nrm -f -- '/tmp/f'\ncd -- '/tmp/a b'") && s.contains(#"eval 'vim it'\''s'"#))
+    }
+
+    private static func places(_ ok: OK) {
+        for area in [CGRect(x: 0, y: 70, width: 1512, height: 875), CGRect(x: -1920, y: 200, width: 1920, height: 1055), CGRect(x: 0, y: 0, width: 700, height: 500)] {
+            let usual = LinePlace.frame(x: nil, y: nil, in: area)
+            ok("the line starts in the middle of \(area.size)", abs(usual.midX - area.midX) <= 1 && usual.maxY < area.maxY)
+            for (x, y) in [(0.0, 0.0), (1, 1), (0.5, 0.5), (0.2, 0.9), (-3, 7)] {
+                let f = LinePlace.frame(x: x, y: y, in: area)
+                let line = CGRect(x: f.minX + LinePlace.side, y: f.maxY - LinePlace.above - LinePlace.line, width: f.width - 2 * LinePlace.side, height: LinePlace.line)
+                ok("all of the line is on the screen at \(x), \(y)", area.insetBy(dx: -1, dy: -1).contains(line))
+                let again = LinePlace.share(of: f, in: area)
+                ok("and it's found there again", abs(again.x - min(1, max(0, x))) < 0.01 && abs(again.y - min(1, max(0, y))) < 0.01)
+                let up = LinePlace.raised(f, for: 300, in: area)
+                ok("its output fits below it", up.maxY - LinePlace.above - 300 >= area.minY && up.maxY - LinePlace.above <= area.maxY + 1 && up.minY >= f.minY)
+            }
+            ok("with room below, it stays", LinePlace.raised(usual, for: 100, in: area) == usual)
+        }
+        var c = Config(); c.lineX = 0.25; c.lineY = 0.75
+        ok("its place is kept", (try? JSONEncoder().encode(c)).map { Config.load(from: $0).lineX == 0.25 && Config.load(from: $0).lineY == 0.75 } ?? false)
     }
 
     private static func tab(_ ok: OK) {
@@ -129,6 +151,92 @@ enum ShellChecks {
         ok("only the last lines are kept", many.lines.count == LineScreen.most && many.cut && many.text.hasSuffix("2500\n"))
         ok("wild numbers do no harm", show("\u{1B}[99999999999B\u{1B}[-5A\u{1B}[;;m\u{1B}[999Cx\u{1B}[9999P\u{1B}[K").lines.count < 60)
         ok("drawn without the empty end", show("a\r\nb\r\n\r\n").drawn(size: 12).string == "a\nb")
+    }
+
+    // MARK: The terminal widget
+
+    private static func wait(_ most: Double = 10, _ until: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(most)
+        while !until(), Date() < end { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.03)) }
+        return until()
+    }
+
+    private static func terminal(_ ok: OK) {
+        let s = TermSession("check"), t = s.screen
+        s.place = "/usr/lib"
+        s.first = "echo first-$((40+2))"
+        // Without anyone's settings, so its prompt is known.
+        func begin() { s.begin(shell: "/bin/zsh", words: ["-f"]) }
+        func say(_ line: String) { t.typed(Array((line + "\r").utf8)) }
+        func shows(_ what: String, _ most: Double = 10) -> Bool { wait(most) { t.text.contains(what) } }
+        begin()
+        ok("a terminal starts", s.runs && !s.failed)
+        ok("and types what you asked for", shows("first-42"))
+        say("pwd; stty size")
+        ok("in your folder, as large as its widget", shows("/usr/lib") && shows("\(t.rows) \(t.columns)"))
+        t.frame = CGRect(x: 0, y: 0, width: 420, height: 260)
+        let small = "\(t.rows) \(t.columns)"
+        say("clear; stty size")
+        ok("it hears about another size, \(small)", t.columns < 70 && shows(small))
+        say("cd /usr/bin")
+        ok("the line above knows where it is", wait { s.folder == "/usr/bin" })
+        say("sleep 30")
+        ok("and what runs", wait { s.program == "sleep" } && Terms.shared.busy.isEmpty)
+        t.typed([3])
+        say("echo stopped-$?")
+        ok("⌃C stops a program", shows("stopped-130"))
+        say("vi -u NONE -N")
+        ok("vim opens", wait { s.program?.hasPrefix("v") == true })
+        t.typed(Array("ihello".utf8))
+        ok("and is typed in", shows("hello"))
+        t.typed([27]); _ = wait(0.4) { false }; say(":q!")
+        ok("and gives the screen back", wait { s.program == nil } && shows("stopped-130"))
+        let board = NSPasteboard.general.changeCount
+        say("printf '\\033]52;c;aGk=\\007'; printf '\\033]52;c;?\\007'; echo safe-$((1+1))")
+        ok("a program can't touch the clipboard", shows("safe-2") && NSPasteboard.general.changeCount == board)
+        ok("the number pad types numbers", TermScreen.plain([27, 79, 112]) == [48] && TermScreen.plain([27, 79, 121]) == [57] && TermScreen.plain([27, 79, 106]) == [42] && TermScreen.plain([27, 79, 65]) == [27, 79, 65] && TermScreen.plain([49]) == [49])
+        let w = BoardPanel(contentRect: NSRect(x: -9000, y: -9000, width: 420, height: 260), styleMask: .borderless, backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.contentView?.addSubview(t)
+        w.makeFirstResponder(t)
+        say("sleep 31"); _ = wait { s.program == "sleep" }
+        let russian = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .control, timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: "с", charactersIgnoringModifiers: "с", isARepeat: false, keyCode: 8)
+        ok("⌃C on a Russian keyboard", russian.map { w.sendEvent($0) } != nil && wait { s.program == nil })
+        w.contentView = nil
+        w.close()
+        let began = Date()
+        say("top")
+        let named = wait { s.program == "top" }, drawn = shows("Processes:", 20)
+        print("top took \(String(format: "%.1f", Date().timeIntervalSince(began))) s to show something")
+        ok("a program of the system has a name, and draws", named && drawn)
+        say("q"); _ = wait { s.program == nil }
+        // Only the program in front is watched: reading the whole screen again and again would be most of the time.
+        let flood = Date()
+        say("seq 1 200000; echo done-$((2+3)); sleep 1")
+        _ = wait(25) { s.program == "sleep" }
+        let time = Date().timeIntervalSince(flood)
+        ok("a flood of text goes by in \(String(format: "%.1f", time)) s", time < 20 && shows("done-5") && t.text.utf8.count < 400_000)
+        print("a flood of 200000 lines took \(String(format: "%.1f", time)) s")
+        _ = wait { s.program == nil }
+        let long = String(repeating: "x", count: 900)
+        say("cat > /dev/null"); _ = wait { s.program == "cat" }
+        t.typed(Array(String(repeating: long + "\n", count: 60).utf8) + [4])
+        say("echo pasted-$((3+4))")
+        ok("a long paste gets through", shows("pasted-7"))
+        say("exit 3")
+        ok("it says how it ended", wait { s.status == 3 } && !s.runs)
+        s.again()
+        ok("and starts again, empty", wait { s.runs && s.status == nil } && !t.text.contains("pasted-7"))
+        s.stop()
+        ok("a removed widget's terminal is gone", wait(5) { !s.runs })
+
+        let old = TermSession("check in bash")
+        old.screen.frame = CGRect(x: 0, y: 0, width: 300, height: 170)
+        old.first = "echo o''nce"
+        old.begin(shell: "/bin/bash", words: ["--noprofile"])
+        ok("the first line waits for the prompt", wait { old.screen.text.contains("\nonce") } && old.screen.text.components(separatedBy: "echo o''nce").count == 2)
+        old.stop()
+        ok("and that one is gone too", wait(5) { !old.runs })
     }
 
     /// Runs a command here and waits for its end.

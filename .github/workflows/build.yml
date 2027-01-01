@@ -33,9 +33,14 @@ jobs:
         run: .build/debug/Conch --sandbox --demo --check --plain-icons
         timeout-minutes: 10
 
+  # With the newest Xcode too: it builds in another way, and most people who build Conch have it.
   app:
-    name: Release app
-    runs-on: macos-26-intel
+    name: Release app (${{ matrix.mac }})
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26-intel, xcode-27]
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7

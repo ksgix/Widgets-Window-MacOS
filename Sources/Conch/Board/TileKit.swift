@@ -56,7 +56,7 @@ struct BoardTile: View {
                 // A click on a widget isn't a click on empty space.
                 .contentShape(Rectangle())
                 .onTapGesture {}
-                .modifier(PointerLight(shape: spec.shape, off: still))
+                .modifier(PointerLight(shape: spec.shape, off: still || !spec.leans))
                 .environment(\.look, TileLook(Options(item.options, [])))
                 .environment(\.sample, stores.feeds.sample && !Demo.isOn)
                 .environment(\.unit, u * size.unit)

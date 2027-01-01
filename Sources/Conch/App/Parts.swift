@@ -34,5 +34,7 @@ enum Parts {
 
     private static func widgets(_ on: Bool) {
         if on { HotKey.widgets.register(ConfigStore.shared.config.shortcut) } else { HotKey.widgets.unregister(); Board.shared.close() }
+        // The switch isn't in the settings yet.
+        DispatchQueue.main.async { Terms.shared.sweep() }
     }
 }

@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        Terms.shared.quit()
         guard !Demo.isOn else { return }
         ConfigStore.shared.saveNow()
         BarStore.shared.saveNow()
@@ -184,5 +185,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleBar() { ConfigStore.shared.config.barOn.toggle() }
     @objc private func restoreSystemDock() { BarStore.shared.config.hideSystemDock = false }
     @objc private func openSettings() { SettingsWindowController.shared.show() }
-    @objc private func quit() { NSApp.terminate(nil) }
+
+    /// Only asked here: when you log out, nothing should wait for an answer.
+    @objc private func quit() {
+        let busy = Terms.shared.busy
+        if !busy.isEmpty {
+            let a = NSAlert()
+            a.messageText = busy.count == 1 ? "\(busy[0]) is still running in a terminal widget." : "\(busy.count) programs are still running in terminal widgets."
+            a.informativeText = "Quitting Conch ends \(busy.count == 1 ? "it" : "them: " + busy.joined(separator: ", "))."
+            a.addButton(withTitle: "Quit")
+            a.addButton(withTitle: "Cancel")
+            NSApp.activate()
+            guard a.runModal() == .alertFirstButtonReturn else { return }
+        }
+        NSApp.terminate(nil)
+    }
 }
