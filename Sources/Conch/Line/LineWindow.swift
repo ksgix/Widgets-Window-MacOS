@@ -1,5 +1,5 @@
-// The command line's window: one line in the upper part of the screen you're on, with the output
-// under it. It takes the keyboard without bringing this app to the front, so what you were doing
+// The command line's window: one line in the upper part of the screen you're on, or wherever you
+// dragged it, with the output under it. It takes the keyboard without bringing this app to the front, so what you were doing
 // stays where it is.
 import AppKit
 import SwiftUI
@@ -7,10 +7,11 @@ import SwiftUI
 @MainActor
 final class LineWindow: NSObject, NSWindowDelegate {
     static let shared = LineWindow()
-    static let size = CGSize(width: 760, height: 560)
-
     private var panel: LinePanel?
     private var closing = false
+    /// The room on its screen, and where it is when nothing pushes it up.
+    private var area = CGRect.zero, home = CGRect.zero
+    private var height: CGFloat = 0, dragging = false, moved = false
     var isOpen: Bool { panel != nil && !closing }
 
     func toggle() { isOpen ? close() : open() }
@@ -21,9 +22,10 @@ final class LineWindow: NSObject, NSWindowDelegate {
         CardPopover.shared.hide(force: true)
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return }
-        let v = screen.visibleFrame, size = CGSize(width: min(Self.size.width, v.width - 20), height: min(Self.size.height, v.height * 0.86))
-        let top = v.maxY - v.height * 0.14
-        let frame = NSRect(x: (v.midX - size.width / 2).rounded(), y: (top - size.height).rounded(), width: size.width, height: size.height)
+        let config = ConfigStore.shared.config
+        area = screen.visibleFrame
+        home = LinePlace.frame(x: config.lineX, y: config.lineY, in: area)
+        let frame = LinePlace.raised(home, for: height, in: area)
 
         let p = LinePanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 3)
@@ -65,6 +67,74 @@ final class LineWindow: NSObject, NSWindowDelegate {
         }
     }
 
+    // MARK: Moving it
+
+    /// How high the line is with its output. Near the bottom of the screen it goes up to make room.
+    func fit(_ height: CGFloat) {
+        self.height = height
+        guard let panel, !closing, !dragging else { return }
+        let to = LinePlace.raised(home, for: height, in: area)
+        if to != panel.frame { slide(to) }
+    }
+
+    private func slide(_ to: CGRect) {
+        NSAnimationContext.runAnimationGroup { c in
+            c.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.2
+            c.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel?.animator().setFrame(to, display: true)
+        }
+    }
+
+    /// Back to where it is when you never moved it.
+    func putBack() {
+        ConfigStore.shared.config.lineX = nil
+        ConfigStore.shared.config.lineY = nil
+        home = LinePlace.frame(x: nil, y: nil, in: area)
+        if panel != nil { slide(LinePlace.raised(home, for: height, in: area)) }
+    }
+
+    /// The places to hold it by: the line itself, except for text you typed, and the row at the bottom.
+    fileprivate func holds(_ event: NSEvent) -> Bool {
+        guard let panel, let host = panel.contentView else { return false }
+        let p = event.locationInWindow, down = panel.frame.height - p.y - LinePlace.above
+        guard p.x > LinePlace.side, p.x < panel.frame.width - LinePlace.side, down > 0, down < height else { return false }
+        if down < LinePlace.line {
+            let under = host.hitTest(host.superview?.convert(p, from: nil) ?? p)
+            return !(under is NSText || under is NSTextField) || LineModel.shared.typed.isEmpty
+        }
+        return LineModel.shared.showsMore && down > height - 26
+    }
+
+    /// Follows the pointer until you let go. A click that doesn't move leaves it, and two put it back.
+    fileprivate func drag(_ event: NSEvent) {
+        guard let panel else { return }
+        if event.clickCount == 2 { putBack(); return }
+        let from = NSEvent.mouseLocation, start = panel.frame
+        dragging = true
+        while let e = panel.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            let now = NSEvent.mouseLocation, by = CGSize(width: now.x - from.x, height: now.y - from.y)
+            if moved || hypot(by.width, by.height) > 3 {
+                moved = true
+                if let s = NSScreen.screens.first(where: { $0.frame.contains(now) }) { area = s.visibleFrame }
+                // All of the line stays on the screen, and it likes the middle.
+                let at = LinePlace.share(of: start.offsetBy(dx: by.width, dy: by.height), in: area)
+                home = LinePlace.frame(x: at.x, y: at.y, in: area)
+                if abs(home.midX - area.midX) < 10 { home.origin.x = (area.midX - home.width / 2).rounded() }
+                panel.setFrame(home, display: true)
+            }
+            if e.type == .leftMouseUp { break }
+        }
+        dragging = false
+        if moved {
+            let at = LinePlace.share(of: home, in: area)
+            ConfigStore.shared.config.lineX = at.x
+            ConfigStore.shared.config.lineY = at.y
+            fit(height)
+        }
+        moved = false
+        LineModel.shared.refocus()
+    }
+
     private func tearDown() {
         closing = false
         panel?.delegate = nil
@@ -85,6 +155,7 @@ final class LinePanel: NSPanel {
 
     /// Before the text field, which would keep the arrows and Tab for itself.
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, LineWindow.shared.holds(event) { LineWindow.shared.drag(event); return }
         if event.type == .keyDown {
             if event.keyCode == 53 { cancelOperation(nil); return }
             let composing = (firstResponder as? NSTextView)?.hasMarkedText() ?? false

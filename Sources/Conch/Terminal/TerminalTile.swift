@@ -50,19 +50,23 @@ private struct TerminalFrame<Inside: View>: View {
     let title: String, place: String, on: Bool
     @ViewBuilder let inside: () -> Inside
     @Environment(\.unit) private var u
+    @Environment(\.carry) private var carry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8 * u) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8 * u) {
                 Circle().fill(on ? Palette.green : .white.opacity(0.3)).frame(width: 8 * u, height: 8 * u)
                 Text(title).font(.system(size: 14 * u, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 4 * u)
                 Text(place).font(.system(size: 12 * u)).foregroundStyle(.quiet).lineLimit(1).truncationMode(.head)
             }
-            inside().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // Its top bar, to hold it by.
+            .padding(.top, 14 * u).padding(.horizontal, 16 * u).padding(.bottom, 8 * u)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global).onChanged { carry?.by($0.translation) }.onEnded { _ in carry?.drop() }, including: carry == nil ? .none : .all)
+            inside().padding(.horizontal, 16 * u).padding(.bottom, 12 * u).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         // Text over a bright desktop needs more shade than other widgets.
-        .padding(.top, 14 * u).padding(.horizontal, 16 * u).padding(.bottom, 12 * u)
         .foregroundStyle(.white).background(.black.opacity(0.3)).glass()
     }
 }

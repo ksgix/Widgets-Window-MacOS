@@ -12,6 +12,7 @@ enum ShellChecks {
         bar(ok)
         cards(ok)
         words(ok)
+        places(ok)
         tab(ok)
         screen(ok)
         terminal(ok)
@@ -91,6 +92,25 @@ enum ShellChecks {
         ok("a short folder", LineWords.short("/Users/me/Code", home: "/Users/me") == "~/Code" && LineWords.short("/Users/me", home: "/Users/me") == "~" && LineWords.short("/Users/mel", home: "/Users/me") == "/Users/mel")
         let s = LineHandOff.script("vim it's", in: "/tmp/a b", file: "/tmp/f", shell: "/bin/zsh")
         ok("a file for the terminal app", s.hasPrefix("#!/bin/zsh -il\nrm -f -- '/tmp/f'\ncd -- '/tmp/a b'") && s.contains(#"eval 'vim it'\''s'"#))
+    }
+
+    private static func places(_ ok: OK) {
+        for area in [CGRect(x: 0, y: 70, width: 1512, height: 875), CGRect(x: -1920, y: 200, width: 1920, height: 1055), CGRect(x: 0, y: 0, width: 700, height: 500)] {
+            let usual = LinePlace.frame(x: nil, y: nil, in: area)
+            ok("the line starts in the middle of \(area.size)", abs(usual.midX - area.midX) <= 1 && usual.maxY < area.maxY)
+            for (x, y) in [(0.0, 0.0), (1, 1), (0.5, 0.5), (0.2, 0.9), (-3, 7)] {
+                let f = LinePlace.frame(x: x, y: y, in: area)
+                let line = CGRect(x: f.minX + LinePlace.side, y: f.maxY - LinePlace.above - LinePlace.line, width: f.width - 2 * LinePlace.side, height: LinePlace.line)
+                ok("all of the line is on the screen at \(x), \(y)", area.insetBy(dx: -1, dy: -1).contains(line))
+                let again = LinePlace.share(of: f, in: area)
+                ok("and it's found there again", abs(again.x - min(1, max(0, x))) < 0.01 && abs(again.y - min(1, max(0, y))) < 0.01)
+                let up = LinePlace.raised(f, for: 300, in: area)
+                ok("its output fits below it", up.maxY - LinePlace.above - 300 >= area.minY && up.maxY - LinePlace.above <= area.maxY + 1 && up.minY >= f.minY)
+            }
+            ok("with room below, it stays", LinePlace.raised(usual, for: 100, in: area) == usual)
+        }
+        var c = Config(); c.lineX = 0.25; c.lineY = 0.75
+        ok("its place is kept", (try? JSONEncoder().encode(c)).map { Config.load(from: $0).lineX == 0.25 && Config.load(from: $0).lineY == 0.75 } ?? false)
     }
 
     private static func tab(_ ok: OK) {

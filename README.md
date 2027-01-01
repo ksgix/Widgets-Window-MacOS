@@ -45,6 +45,7 @@ When you quit Conch, or switch this or the bar off, everything goes back to how 
 ![The command line over the desktop, with the coloured output of a command below it](docs/line.png)
 
 - **⌥T** opens and closes it, in any app. **Esc** closes it too.
+- **Drag** it to put it anywhere, on any screen. It opens there from then on. Double-click it to put it back.
 - Commands run in your own shell, zsh or bash, with your aliases. `cd` carries over to the next one.
 - While a program runs, what you type goes to it, so you can answer its questions. Passwords aren't shown. **⌃C** stops it. If you close the line it goes on, and is there when you come back.
 - **↑** and **↓** go through your last 200 commands, and **Tab** completes file names. A command that starts with a space isn't kept.
@@ -108,6 +109,7 @@ A real terminal, in your own shell. `ssh`, `python3`, `vim`, `tmux` and `top` al
 - **It goes on while the widgets are closed.** Press ⌥W, do something else, press ⌥W again: `ssh` is still connected, and you can type on without a click.
 - It ends when you remove the widget, switch the widgets off or quit Conch. After `exit`, Return starts it again.
 - **Click it** to type in it. **Esc** then goes to the program, so close the widgets with **⌥W**. **⌘K** clears it, **⌘C** and **⌘V** copy and paste, and a ⌘ click opens a web address.
+- **Drag it by its top bar** to move it. The other widgets make way, as with ⌘E.
 - In its options you choose the folder it starts in, and something it types first, such as `ssh me@server`. If your prompt shows empty boxes, give the name of the font it was made for.
 - `top` stays blank in a narrow window with fewer than 10 lines, in every terminal. Make the widget a little higher for it.
 

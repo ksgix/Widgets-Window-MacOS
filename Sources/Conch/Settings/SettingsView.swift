@@ -124,8 +124,9 @@ private struct GeneralSettings: View {
             Section("Command line") {
                 LabeledContent("Show and hide it") { ShortcutRecorder(key: .line, shortcut: $store.config.lineShortcut, usual: .line) }
                 if let problem = lineKey.problem { Text(problem).font(.caption).foregroundStyle(.red) }
+                LabeledContent("Its place") { Button("Put It Back") { LineWindow.shared.putBack() }.disabled(store.config.lineX == nil) }
                 LabeledContent("Earlier commands") { Button("Forget Them") { line.forget() }.disabled(!line.remembers) }
-                Text("Commands run in \(LineShell.path), with your own settings. ↑ brings back the last 200, which only you can read; one that starts with a space isn't kept. Tab completes file names, and programs like vim or ssh open in your terminal app.")
+                Text("Drag the line to put it anywhere, and double-click it to put it back. Commands run in \(LineShell.path), with your own settings. ↑ brings back the last 200, which only you can read; one that starts with a space isn't kept. Tab completes file names, and programs like vim or ssh open in your terminal app.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("How the widgets look") {
