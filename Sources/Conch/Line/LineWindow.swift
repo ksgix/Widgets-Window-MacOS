@@ -95,12 +95,12 @@ final class LineWindow: NSObject, NSWindowDelegate {
 
     /// The places to hold it by: the line itself, except for text you typed, and the row at the bottom.
     fileprivate func holds(_ event: NSEvent) -> Bool {
-        guard let panel, let host = panel.contentView else { return false }
+        guard let panel else { return false }
         let p = event.locationInWindow, down = panel.frame.height - p.y - LinePlace.above
         guard p.x > LinePlace.side, p.x < panel.frame.width - LinePlace.side, down > 0, down < height else { return false }
         if down < LinePlace.line {
-            let under = host.hitTest(host.superview?.convert(p, from: nil) ?? p)
-            return !(under is NSText || under is NSTextField) || LineModel.shared.typed.isEmpty
+            guard !LineModel.shared.typed.isEmpty, let text = panel.firstResponder as? NSTextView, text.isEditable else { return true }
+            return !text.visibleRect.insetBy(dx: -4, dy: -12).contains(text.convert(p, from: nil))
         }
         return LineModel.shared.showsMore && down > height - 26
     }

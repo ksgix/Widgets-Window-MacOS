@@ -158,6 +158,14 @@ enum Checks {
             editor.undo(); ok("undo goes back one way", editor.items == one)
             editor.undo(); ok("undo goes back to the first", editor.items == messy)
             editor.undo(); editor.undo(); ok("the page is as it was", editor.items == first)
+            let panel = BoardPanel(contentRect: .init(x: -9000, y: -9000, width: 50, height: 50), styleMask: .borderless, backing: .buffered, defer: false)
+            panel.isReleasedWhenClosed = false
+            func z(_ flags: NSEvent.ModifierFlags) { NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "z", charactersIgnoringModifiers: "z", isARepeat: false, keyCode: 6).map { _ = panel.performKeyEquivalent(with: $0) } }
+            editor.add("moon")
+            let more = editor.items
+            z(.command); ok("⌘Z undoes in the window", editor.items == first)
+            z([.command, .shift]); ok("⇧⌘Z does it again", editor.items == more)
+            z(.command)
         }
         ok("one widget has nothing to put in order", NiceLayout([BoardItem(kind: "clock", at: GridRect(x: 0, y: 0, w: 3, h: 3))], screen: screen).find().isEmpty)
     }

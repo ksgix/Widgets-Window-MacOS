@@ -168,6 +168,13 @@ final class BoardPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) { Board.shared.escape() }
     override func keyDown(with event: NSEvent) { if !Board.shared.key(event) { super.keyDown(with: event) } }
     override func sendEvent(_ event: NSEvent) { super.sendEvent((firstResponder as? TermScreen)?.latin(event) ?? event) }
+    /// ⌘Z and ⇧⌘Z, except in a text field. The menu would ask the window's own undo, which knows nothing of widgets.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard event.charactersIgnoringModifiers?.lowercased() == "z", flags == .command || flags == [.command, .shift], !(firstResponder is NSText) else { return super.performKeyEquivalent(with: event) }
+        if flags == .command { LayoutEditor.shared.undo() } else { LayoutEditor.shared.redo() }
+        return true
+    }
     @objc func undo(_ sender: Any?) { LayoutEditor.shared.undo() }
     @objc func redo(_ sender: Any?) { LayoutEditor.shared.redo() }
     /// The default keeps windows below the menu bar.
