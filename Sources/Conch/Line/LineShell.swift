@@ -43,15 +43,15 @@ final class LineShell: @unchecked Sendable {   // everything that changes stays 
         """
     }
 
-    /// What the command finds around it. Long output goes on instead of waiting for a key.
-    static func surroundings(_ shell: String, from own: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+    /// What the command finds around it. Without `whole`, long output goes on instead of waiting for a key.
+    static func surroundings(_ shell: String, whole: Bool = false, from own: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
         var e = own.filter { !$0.key.hasPrefix("CONCH") && !$0.key.hasPrefix("__CF") && !$0.key.hasPrefix("XPC_") }
         e["TERM"] = "xterm-256color"
         e["COLORTERM"] = "truecolor"
         e["TERM_PROGRAM"] = "Conch"
         e["CLICOLOR"] = "1"
         e["SHELL"] = shell
-        for pager in ["PAGER", "GIT_PAGER", "MANPAGER", "SYSTEMD_PAGER"] { e[pager] = "cat" }
+        if !whole { for pager in ["PAGER", "GIT_PAGER", "MANPAGER", "SYSTEMD_PAGER"] { e[pager] = "cat" } }
         // An app from the Finder isn't told your language, and then anything but plain letters breaks.
         if e["LANG"] == nil, e["LC_ALL"] == nil {
             let here = Locale.current.identifier.components(separatedBy: "@")[0]
@@ -72,43 +72,17 @@ final class LineShell: @unchecked Sendable {   // everything that changes stays 
         _ = fcntl(teller, F_SETFD, FD_CLOEXEC)
         _ = fcntl(teller, F_SETNOSIGPIPE, 1)
 
-        // Between the fork and the new program only plain system calls are safe, so all of this is ready before.
         let words = [shell, "-l", "-i", "-c", Self.script(token: token, ear: ear)]
-        let argv: [UnsafeMutablePointer<CChar>?] = words.map { strdup($0) } + [nil]
-        let envp: [UnsafeMutablePointer<CChar>?] = Self.surroundings(shell).map { strdup($0.key + "=" + $0.value) } + [nil]
-        let file = strdup(shell), place = strdup(folder)
-        defer { (argv + envp + [file, place]).forEach { free($0) } }
-        var size = winsize(ws_row: 40, ws_col: UInt16(max(20, min(400, columns))), ws_xpixel: 0, ws_ypixel: 0)
-        var none = sigset_t()
-        sigemptyset(&none)
-
-        let child = argv.withUnsafeBufferPointer { argv in
-            envp.withUnsafeBufferPointer { envp in
-                let child = forkpty(&master, nil, nil, &size)
-                if child == 0 {
-                    // This app ignores these to quit cleanly, and a new program would inherit that.
-                    signal(SIGINT, SIG_DFL); signal(SIGTERM, SIG_DFL); signal(SIGHUP, SIG_DFL); signal(SIGPIPE, SIG_DFL)
-                    sigprocmask(SIG_SETMASK, &none, nil)
-                    if listener != ear { dup2(listener, ear) }
-                    var fd: Int32 = 3
-                    while fd < 1024 { if fd != ear { close(fd) }; fd += 1 }
-                    _ = chdir(place)
-                    execve(file, argv.baseAddress, envp.baseAddress)
-                    _exit(127)
-                }
-                return child
-            }
-        }
+        let child = Pty.start(shell, words, Self.surroundings(shell), in: folder, rows: 40, columns: max(20, min(400, columns)), ear: (listener, ear))
         close(listener)
-        guard child > 0 else { close(teller); return nil }
-        pid = child
-        _ = fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK)
-        _ = fcntl(master, F_SETFD, FD_CLOEXEC)
+        guard let child else { close(teller); return nil }
+        pid = child.pid
+        master = child.master
 
         let reader = DispatchSource.makeReadSource(fileDescriptor: master, queue: queue)
         reader.setEventHandler { [weak self] in self?.readSome() }
         reader.setCancelHandler { [master] in close(master) }
-        let exit = DispatchSource.makeProcessSource(identifier: child, eventMask: .exit, queue: queue)
+        let exit = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: queue)
         exit.setEventHandler { [self] in finish() }   // holds on to this until the command is over
         self.reader = reader
         self.exit = exit
@@ -179,7 +153,7 @@ final class LineShell: @unchecked Sendable {   // everything that changes stays 
         exit = nil
         if teller >= 0 { close(teller); teller = -1 }
         let tell = ended
-        let end = End(status: status & 0x7F == 0 ? (status >> 8) & 0xFF : 128 + (status & 0x7F), folder: screen.folder), last = screen
+        let end = End(status: Pty.status(status), folder: screen.folder), last = screen
         DispatchQueue.main.async { MainActor.assumeIsolated { tell?(last, end) } }
     }
 
