@@ -78,10 +78,11 @@ enum ShellChecks {
     // MARK: The command line
 
     private static func words(_ ok: OK) {
-        for (line, want) in [("vim notes.txt", "vim"), ("sudo vim /etc/hosts", "vim"), ("FOO=1 /usr/bin/top", "top"), ("ls | less", "less"), ("cd x && ssh box", "ssh"), ("python3", "python3"), ("sudo -E nano a", "nano")] {
+        for (line, want) in [("vim notes.txt", "vim"), ("sudo vim /etc/hosts", "vim"), ("FOO=1 /usr/bin/top", "top"), ("ls | less", "less"), ("cd x && ssh box", "ssh"), ("python3", "python3"), ("sudo -E nano a", "nano"),
+                             ("ssh -p 2222 box", "ssh"), ("ssh -p2222 box", "ssh"), ("ssh -i ~/.ssh/key -4 me@box", "ssh"), ("ssh box -p 22", "ssh"), ("ssh -vvAp 22 box", "ssh"), ("ssh -t box top", "ssh")] {
             ok("\(line) needs a window", LineWords.needsWindow(line) == want)
         }
-        for line in ["ls -la", "echo vim", "git log", "ssh box uptime", "python3 a.py", "echo 1 | python3", "vim --version", "claude -p hi", "echo 'a | less'", "top -l 1", "grep less a", "cat \"my vim\""] {
+        for line in ["ls -la", "echo vim", "git log", "ssh box uptime", "ssh -p 2222 box uptime", "ssh -i key -l me box ls -la", "ssh -4p22 box uptime", "ssh -N -L 80:a:80 box", "python3 a.py", "echo 1 | python3", "vim --version", "claude -p hi", "echo 'a | less'", "top -l 1", "grep less a", "cat \"my vim\""] {
             ok("\(line) doesn't", LineWords.needsWindow(line) == nil)
         }
         ok("words without their quotes", LineWords.commands(#"echo "a b" 'c;d' e\ f; ls"#) == [["echo", "a b", "c;d", "e f"], ["ls"]])

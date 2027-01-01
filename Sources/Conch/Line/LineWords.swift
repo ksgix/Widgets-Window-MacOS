@@ -49,7 +49,7 @@ enum LineWords {
             if arguments.contains(where: { ["--version", "-V", "--help"].contains($0) }) { continue }
             if whole.contains(name) {
                 // `ssh host command` answers and is done, and so does `claude -p`.
-                if name == "ssh", arguments.filter({ !$0.hasPrefix("-") }).count > 1 { continue }
+                if name == "ssh", sshCommand(Array(arguments)) { continue }
                 if ["claude", "gemini"].contains(name), arguments.contains(where: { ["-p", "--print"].contains($0) }) { continue }
                 if name == "codex", arguments.first == "exec" { continue }
                 if name == "top", arguments.contains("-l") { continue }
@@ -58,6 +58,26 @@ enum LineWords {
             if alone.contains(name), arguments.isEmpty, words == commands(line).first, !line.contains("|"), !line.contains("<") { return name }
         }
         return nil
+    }
+
+    /// Whether something comes after the server's name. `-p 2222` and the like take the next word with
+    /// them, and `-t` asks for a window even then. `-N`, `-f`, `-G` and `-Q` never show one.
+    private static func sshCommand(_ words: [String]) -> Bool {
+        var rest = words[...], servers = 0
+        while let w = rest.popFirst() {
+            // The second word that isn't a switch starts the command, and the rest is the command's own.
+            guard w.hasPrefix("-"), w.count > 1 else { if servers == 1 { return true }; servers = 1; continue }
+            if w == "--" { continue }
+            for (i, c) in w.dropFirst().enumerated() {
+                if "tT".contains(c) { if c == "t" { return false }; continue }
+                if "NfGQV".contains(c) { return true }
+                if "BbcDEeFIiJLlmOoPpRSWw".contains(c) {
+                    if i == w.count - 2 { _ = rest.popFirst() }
+                    break
+                }
+            }
+        }
+        return false
     }
 
     // MARK: Tab
