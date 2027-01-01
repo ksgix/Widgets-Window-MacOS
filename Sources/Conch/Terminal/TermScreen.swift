@@ -1,4 +1,4 @@
-// The picture of a terminal, drawn by SwiftTerm (MIT licence, see Resources/SwiftTerm-LICENSE.txt).
+// The picture of a terminal, drawn by SwiftTerm (MIT licence, see Vendor/SwiftTerm).
 // The only file that knows SwiftTerm: it has names, such as Color, that SwiftUI has too.
 import AppKit
 import SwiftTerm

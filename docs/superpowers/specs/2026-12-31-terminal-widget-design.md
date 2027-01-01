@@ -14,7 +14,7 @@ The command line (⌥T) is for one command at a time. A session that stays open,
 
 ## Decisions
 
-- **SwiftTerm draws it**, an open-source terminal under the MIT licence. Writing a terminal that's right for `vim` and `tmux` takes years. It's set to one exact version, so an update is always a choice.
+- **SwiftTerm draws it**, an open-source terminal under the MIT licence. Writing a terminal that's right for `vim` and `tmux` takes years. Its code is in this repository, in `Vendor/SwiftTerm`: as a package it needs an extra download to build with Xcode 27, and Conch uses only a part of it.
 - **Conch starts the shell itself**, in the same way as the command line does, so both behave the same.
 - **Esc goes to the program**, as `vim` needs it. ⌥W always closes the widgets, and Esc does too when no terminal has the keyboard.
 - **⌥ writes signs**, as in Terminal. On many keyboards @ and { need it.

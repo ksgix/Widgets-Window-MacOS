@@ -37,28 +37,20 @@ APP="build/$NAME.app"
 BUILD=(-c "$CONFIG")
 if [[ $RELEASE == 1 ]]; then
   APP="build/release/$NAME.app"
-  BUILD=(-c release)
+  BUILD=(-c release --arch arm64 --arch x86_64)
 fi
 
-# Where the program ends up, built for one kind of Mac or for this one.
-built() { swift build "${BUILD[@]}" "$@" --product Conch >&2; echo "$(swift build "${BUILD[@]}" "$@" --show-bin-path)/Conch"; }
+swift build "${BUILD[@]}" --product Conch
+BIN="$(swift build "${BUILD[@]}" --show-bin-path)"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-if [[ $RELEASE == 1 ]]; then
-  # One after the other: Swift can't build SwiftTerm for both at once.
-  ARM="$(built --arch arm64)"
-  INTEL="$(built --arch x86_64)"
-  lipo -create "$ARM" "$INTEL" -output "$APP/Contents/MacOS/Conch"
-else
-  BIN="$(built)"
-  cp "$BIN" "$APP/Contents/MacOS/Conch"
-fi
+cp "$BIN/Conch" "$APP/Contents/MacOS/Conch"
 # The debug notes have this Mac's folder paths in them.
 if [[ $RELEASE == 1 ]]; then strip -S -x "$APP/Contents/MacOS/Conch" 2>/dev/null; fi
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 if [[ -f Resources/AppIcon.icns ]]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/"; fi
-cp Resources/SwiftTerm-LICENSE.txt "$APP/Contents/Resources/"
+cp Vendor/SwiftTerm/LICENSE "$APP/Contents/Resources/SwiftTerm-LICENSE.txt"
 # The Claude Code add-on, for the Claude widget's "Add it" button. Without its tests.
 ADDON="$APP/Contents/Resources/dockyard-usage"
 mkdir -p "$ADDON/.claude-plugin" "$ADDON/hooks"
