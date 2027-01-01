@@ -92,6 +92,8 @@ struct WidgetSpec: Identifiable {
     /// The least its text shrinks to in a small box, next to its usual size.
     var readable: CGFloat = 0.8
     var shape = TileShape.card
+    /// Leans under the pointer. One you type or select text in stays still.
+    var leans = true
     /// Other words to find it by: the apps it works with.
     var keywords = ""
     /// The accounts it needs with these choices.
@@ -101,7 +103,7 @@ struct WidgetSpec: Identifiable {
     var view: @MainActor (WidgetContext) -> AnyView
 
     init<V: View>(_ id: String, _ title: String, _ symbol: String, _ group: WidgetGroup, _ about: String,
-                  size: Size, least: Size? = nil, most: Size? = nil, scales: Bool = true, readable: CGFloat = 0.8, shape: TileShape = .card, keywords: String = "", options: [WidgetOption] = [],
+                  size: Size, least: Size? = nil, most: Size? = nil, scales: Bool = true, readable: CGFloat = 0.8, shape: TileShape = .card, leans: Bool = true, keywords: String = "", options: [WidgetOption] = [],
                   services: @escaping @MainActor (Options) -> [Service] = { _ in [] },
                   sources: @escaping @MainActor (WidgetContext) -> [Source] = { _ in [] },
                   @ViewBuilder view: @escaping @MainActor (WidgetContext) -> V) {
@@ -109,7 +111,7 @@ struct WidgetSpec: Identifiable {
         self.size = size
         self.least = least ?? size
         self.most = most ?? (min(BoardGrid.columns, size.w * 2), min(BoardGrid.rows, size.h * 2))
-        self.scales = scales; self.readable = readable; self.shape = shape; self.options = options; self.sources = sources
+        self.scales = scales; self.readable = readable; self.shape = shape; self.leans = leans; self.options = options; self.sources = sources
         self.keywords = keywords; self.services = services
         self.view = { AnyView(view($0)) }
     }
@@ -119,7 +121,7 @@ struct WidgetSpec: Identifiable {
 
 @MainActor
 enum Catalog {
-    static let all: [WidgetSpec] = classic + timeWidgets + macWidgets + webWidgets + disasterWidgets + worldWidgets + musicWidgets + healthWidgets + accountWidgets + deskWidgets + mediaWidgets + socialWidgets + tradeWidgets + workWidgets + travelWidgets
+    static let all: [WidgetSpec] = classic + timeWidgets + macWidgets + webWidgets + disasterWidgets + worldWidgets + musicWidgets + healthWidgets + accountWidgets + deskWidgets + mediaWidgets + socialWidgets + tradeWidgets + workWidgets + terminalWidgets + travelWidgets
     private static let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
 
     static func spec(_ kind: String) -> WidgetSpec? {
