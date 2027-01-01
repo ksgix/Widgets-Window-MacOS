@@ -1,0 +1,50 @@
+name: Look
+on:
+  push:
+    branches: [ci-look]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          swift build --product Conch 2>&1 | tee b.log | grep -E 'error:' | sort -u | head -40; grep warning: b.log | grep Sources/Conch | sort -u | head -5; test -x .build/debug/Conch
+      - run: |
+          set +e
+          D=~/Library/Application\ Support/Dockyard-Sandbox; mkdir -p "$D"
+          cat > "$D/widgets.json" <<'J'
+          {"barOn":false,"page":0,"pages":[{"id":"p","name":"","items":[{"id":"t1","kind":"terminal","at":{"x":0,"y":0,"w":5,"h":4},"options":{}},{"id":"c1","kind":"clock","at":{"x":5,"y":0,"w":3,"h":3},"options":{}}]}]}
+          J
+          cat > drag.swift <<'S'
+          import CoreGraphics
+          import Foundation
+          // drag x y x y [hold]: with a pause before letting go; click2 x y
+          let a = CommandLine.arguments, n = a.dropFirst(2).compactMap { Double($0) }
+          func send(_ t: CGEventType, _ p: CGPoint, _ c: Int64 = 1) { let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left); e?.setIntegerValueField(.mouseEventClickState, value: c); e?.post(tap: .cghidEventTap); usleep(25000) }
+          let p = CGPoint(x: n[0], y: n[1]); send(.mouseMoved, p); usleep(200000)
+          if a[1] == "click2" { for c in [Int64(1), 2] { send(.leftMouseDown, p, c); send(.leftMouseUp, p, c) }; exit(0) }
+          send(.leftMouseDown, p)
+          let q = CGPoint(x: n[2], y: n[3])
+          for i in 1...20 { let k = Double(i) / 20; send(.leftMouseDragged, CGPoint(x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k)) }
+          if n.count > 4 { usleep(UInt32(n[4] * 1e6)) }
+          send(.leftMouseUp, q)
+          S
+          swiftc -o drag drag.swift
+          .build/debug/Conch --sandbox --plain-icons & p=$!; sleep 5
+          key(){ osascript -e "tell application \"System Events\" to $1" 2>&1 | head -2; }
+          say(){ key "keystroke \"$1\""; key 'key code 36'; sleep 2; }
+          shot(){ screencapture -x $1.png; }
+          key 'keystroke "t" using option down'; sleep 1.5
+          key 'keystroke "some text here"'; sleep 0.3; ./drag drag 660 206 800 206; shot s1-after; key 'keystroke "X"'; sleep 0.4; shot s2-typed
+          key 'keystroke "a" using command down'; sleep 0.4; shot s3-all; key 'keystroke "one two"'; sleep 0.3
+          ./drag click2 670 206; sleep 0.4; shot s4-double; key 'keystroke "Y"'; sleep 0.4; shot s5-typed
+          kill -TERM $p; sleep 2; kill -0 $p 2>/dev/null && echo "STEP did not quit" || echo "STEP quit cleanly"; exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: look
+          path: '*.png'
